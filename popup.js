@@ -522,7 +522,7 @@ function bindSettings() {
   $("tabDanmu").addEventListener("click", () => switchTab("danmu"));
   $("tabSettings").addEventListener("click", () => switchTab("settings"));
 
-  for (const id of ["setCacheTTL", "setFontSize", "setSpeed", "setMaxLines"]) {
+  for (const id of ["setCacheTTL", "setFontSize", "setSpeed", "setMaxLines", "setMaxCount"]) {
     $(id).addEventListener("input", () => {
       updatePreview();
       scheduleSave();
@@ -530,6 +530,11 @@ function bindSettings() {
   }
   $("setOpacity").addEventListener("input", () => {
     $("opacityValue").textContent = $("setOpacity").value;
+    updatePreview();
+    scheduleSave();
+  });
+  $("setRegion").addEventListener("input", () => {
+    $("regionValue").textContent = `${Math.round(Number($("setRegion").value) * 100)}%`;
     updatePreview();
     scheduleSave();
   });
@@ -584,8 +589,11 @@ function fillConfigFields() {
   $("setColorText").value = s.color || "#ffffff";
   $("setOpacity").value = s.opacity ?? 0.9;
   $("opacityValue").textContent = String(s.opacity ?? 0.9);
+  $("setRegion").value = s.region ?? 1;
+  $("regionValue").textContent = `${Math.round(Number(s.region ?? 1) * 100)}%`;
   $("setSpeed").value = s.speed ?? 8;
   $("setMaxLines").value = s.maxLines ?? 8;
+  $("setMaxCount").value = s.maxCount ?? 30;
   updatePreview();
 }
 
@@ -621,8 +629,10 @@ function collectConfig() {
       fontSize: clamp(Number($("setFontSize").value), 12, 60),
       color: normalizeColor($("setColorText").value.trim()) || "#ffffff",
       opacity: clamp(Number($("setOpacity").value), 0.1, 1),
+      region: clamp(Number($("setRegion").value), 0.15, 1),
       speed: clamp(Number($("setSpeed").value), 3, 30),
-      maxLines: clamp(Number($("setMaxLines").value), 1, 30)
+      maxLines: clamp(Number($("setMaxLines").value), 1, 30),
+      maxCount: clamp(Number($("setMaxCount").value), 1, 400)
     }
   };
 }

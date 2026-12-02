@@ -439,6 +439,212 @@
       #configStatus.ok { color: var(--accent-deep); }
       #configStatus.err { color: var(--danger); }
     </style>
+    <style>
+      /* ===== 视觉覆盖层：简洁大气 · 便于操作 · 通知醒目 ===== */
+      :root {
+        --paper: #f4f5f7;
+        --panel: #ffffff;
+        --ink: #1f2329;
+        --muted: #8a919c;
+        --line: #e6e9ee;
+        --accent: #4f6bf5;
+        --accent-deep: #3b55d8;
+        --accent-soft: #eef1fe;
+        --gold: #f59e0b;
+        --gold-deep: #d97706;
+        --danger: #e5484d;
+        --stage: #14171d;
+        --stage-line: #2b303a;
+        --stage-text: #9aa1ad;
+      }
+
+      body {
+        background: var(--paper);
+        color: var(--ink);
+        font: 13px/1.55 var(--sans);
+      }
+
+      /* 头部：干净白底，去渐变与重阴影 */
+      header {
+        background: #fff;
+        border-bottom: 1px solid var(--line);
+        box-shadow: none;
+        padding: 12px 14px;
+      }
+      header h1 { font-size: 14px; font-weight: 700; letter-spacing: 0.01em; }
+      .brand-mark {
+        width: 26px; height: 26px;
+        border-radius: 8px;
+        background: linear-gradient(145deg, #5b7bff, var(--accent-deep));
+        box-shadow: 0 2px 8px rgba(79, 107, 245, 0.28);
+      }
+      .tab {
+        padding: 5px 13px;
+        border-radius: 8px;
+        font: 12px var(--sans);
+        font-weight: 500;
+        letter-spacing: 0;
+      }
+      .tab:hover { color: var(--accent-deep); }
+      .tab[aria-selected="true"] {
+        color: var(--accent-deep);
+        background: var(--accent-soft);
+        border-color: transparent;
+      }
+
+      /* 卡片：更轻的阴影、更统一的圆角 */
+      .card {
+        border-radius: 14px;
+        border: 1px solid var(--line);
+        box-shadow: 0 1px 2px rgba(16,24,40,0.04), 0 4px 14px rgba(16,24,40,0.05);
+      }
+      .row { padding: 9px 12px; font-size: 12px; }
+      .tag { border-radius: 6px; padding: 2px 8px; font-size: 10px; }
+      .tag.ok { background: #e8f7ee; color: #15803d; border-color: #b7e2c5; }
+      .tag.no { background: #fdecec; color: #c0392b; border-color: #f2c4c4; }
+
+      /* 表单控件 */
+      input, textarea {
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: #fff;
+      }
+      input:focus, textarea:focus {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px rgba(79,107,245,0.14);
+      }
+      input[type="range"] { accent-color: var(--accent); }
+      input[type="color"] { border-radius: 8px; }
+
+      /* 按钮：主色实心、主次分明 */
+      button {
+        border-radius: 10px;
+        padding: 8px 12px;
+        font: 12px var(--sans);
+        font-weight: 500;
+      }
+      button.primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #fff;
+        font-weight: 600;
+        border-radius: 10px;
+        box-shadow: 0 3px 10px rgba(79,107,245,0.25);
+      }
+      button.primary:hover { background: var(--accent-deep); border-color: var(--accent-deep); }
+      button.secondary { background: #fff; color: var(--ink); }
+      button.danger { background: #fef1f1; color: var(--danger); border-color: #f3c4c4; }
+      button.danger:hover { background: #fde3e3; border-color: var(--danger); }
+      button.link { color: var(--accent); }
+      button.link.danger { color: var(--danger); }
+
+      /* 通知条：左侧色条 + 实色浅底 + 加粗，明显化 */
+      #message {
+        font: 12px/1.5 var(--sans);
+        font-weight: 500;
+        padding: 10px 12px;
+        border: 1px solid var(--line);
+        border-left: 4px solid var(--accent);
+        border-radius: 10px;
+        background: var(--accent-soft);
+        color: var(--accent-deep);
+        box-shadow: 0 2px 8px rgba(16,24,40,0.06);
+      }
+      #message::before {
+        content: "·";
+        flex: none;
+        width: 18px; height: 18px;
+        display: grid; place-items: center;
+        border-radius: 50%;
+        background: var(--accent);
+        color: #fff;
+        font: 700 13px/1 var(--sans);
+      }
+      #message.loading {
+        background: #fff7e8;
+        border-color: #f2d8a0;
+        border-left-color: var(--gold);
+        color: #a16207;
+      }
+      #message.loading::before {
+        content: ""; background: transparent; box-sizing: border-box;
+        border: 2px solid #f0d9a8; border-top-color: var(--gold-deep);
+        animation: notice-spin .7s linear infinite;
+      }
+      #message.success {
+        background: #e8f7ee;
+        border-color: #b7e2c5;
+        border-left-color: #16a34a;
+        color: #15803d;
+      }
+      #message.success::before { content: "✓"; background: #16a34a; color: #fff; }
+      #message.error {
+        background: #fdecec;
+        border-color: #f2c4c4;
+        border-left-color: #e5484d;
+        color: #c0392b;
+      }
+      #message.error::before { content: "!"; background: #e5484d; color: #fff; }
+
+      /* 流程轨道：统一白底，主色进度 */
+      .flow {
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        box-shadow: 0 1px 2px rgba(16,24,40,0.04);
+      }
+      .flow[data-stage="collect"],
+      .flow[data-stage="loaded"] { background: #fff; border-color: var(--line); }
+      .flow__rail { background: var(--line); }
+      .flow__progress { background: linear-gradient(90deg, var(--accent), #7b95ff); }
+      .flow__dot { border-color: #c7cdd6; }
+      .flow__step--active .flow__dot { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 4px rgba(79,107,245,0.16); }
+      .flow__step--done .flow__dot { background: var(--accent); border-color: var(--accent); }
+      .flow__pulse, .flow__step--active .flow__pulse { border-color: var(--accent); }
+      .flow__step--active .flow__label { color: var(--accent-deep); }
+      .flow__step--done .flow__label { color: var(--accent-deep); }
+      .flow__detail {
+        background: #f7f8fa;
+        border: 1px solid var(--line);
+        color: var(--muted);
+      }
+      .flow[data-stage="collect"] .flow__detail,
+      .flow[data-stage="resolved"] .flow__detail { color: var(--ink); }
+      .flow[data-stage="loaded"] .flow__detail { color: var(--accent-deep); font-weight: 600; }
+
+      /* 结果列表 */
+      .result-item { border-radius: 10px; }
+      .result-item:hover { background: var(--accent-soft); border-color: var(--accent); }
+
+      .tip {
+        background: #f7f8fa;
+        border: 1px solid var(--line);
+        color: var(--muted);
+      }
+
+      .preview-stage {
+        border-radius: 12px;
+        box-shadow: 0 4px 14px rgba(16,24,40,0.12);
+      }
+      .preview-track { border-radius: 8px; }
+
+      .rule-card { border-radius: 12px; }
+      .rule-head input[type="checkbox"], .check input { accent-color: var(--accent); }
+      .rule-empty { border-radius: 10px; }
+
+      /* 保存状态：加粗 + 状态色 + 圆点，明显化 */
+      #configStatus {
+        flex: 1;
+        font: 11px/1.5 var(--sans);
+        font-weight: 600;
+        color: var(--muted);
+      }
+      #configStatus::before { content: "●"; margin-right: 5px; font-size: 8px; vertical-align: 1px; color: var(--muted); }
+      #configStatus.ok { color: #15803d; }
+      #configStatus.ok::before { color: #16a34a; }
+      #configStatus.err { color: #c0392b; }
+      #configStatus.err::before { color: #e5484d; }
+    </style>
   </head>
   <body>
     <header>
@@ -569,11 +775,22 @@
             <label for="setMaxLines">最大行数</label>
             <input id="setMaxLines" type="number" min="1" max="30" />
           </div>
+          <div class="field">
+            <label for="setMaxCount">同屏弹幕上限</label>
+            <input id="setMaxCount" type="number" min="1" max="400" />
+          </div>
           <div class="field field-wide">
             <label for="setOpacity">透明度</label>
             <div class="range-row">
               <input id="setOpacity" type="range" min="0.1" max="1" step="0.05" />
               <span class="range-value" id="opacityValue">0.9</span>
+            </div>
+          </div>
+          <div class="field field-wide">
+            <label for="setRegion">弹幕显示区域（占视频高度）</label>
+            <div class="range-row">
+              <input id="setRegion" type="range" min="0.15" max="1" step="0.05" />
+              <span class="range-value" id="regionValue">100%</span>
             </div>
           </div>
         </div>

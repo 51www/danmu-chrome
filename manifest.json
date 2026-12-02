@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "幕伴",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "幕伴：在匹配的视频站点上叠加弹幕",
   "permissions": ["storage", "scripting", "activeTab", "webNavigation"],
   "host_permissions": ["https://danmu-api-93060.app.workbuddy.host/*"],

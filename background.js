@@ -23,7 +23,9 @@ const DEFAULT_CONFIG = {
     color: "#ffffff",
     opacity: 0.9,
     speed: 8,
-    maxLines: 15
+    maxLines: 15,
+    region: 1,
+    maxCount: 30
   },
   cacheTTL: 300000
 };

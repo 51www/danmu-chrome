@@ -2031,7 +2031,7 @@
     style.id = STYLE_ID;
     style.textContent = `
       #${OVERLAY_ID} {
-        position: fixed;
+        position: absolute;
         z-index: 2147483647;
         pointer-events: none;
         overflow: hidden;
@@ -2066,13 +2066,13 @@
         transform: translateX(-50%) translateY(-8px);
         max-width: min(520px, 84vw);
         padding: 10px 14px;
-        border: 1px solid #dce5c8;
+        border: 1px solid #e6e9ee;
         border-radius: 12px;
-        background: linear-gradient(180deg, #f6f9e9, #fdfdf6);
-        color: #3b4a2f;
-        font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
-        letter-spacing: 0.03em;
-        box-shadow: 0 8px 24px rgba(44,58,36,0.18);
+        background: #ffffff;
+        color: #1f2329;
+        font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+        letter-spacing: 0;
+        box-shadow: 0 4px 16px rgba(16,24,40,0.12), 0 1px 2px rgba(16,24,40,0.06);
         opacity: 0;
         pointer-events: none;
         transition: opacity 180ms ease, transform 180ms ease;
@@ -2080,33 +2080,33 @@
       #${TOAST_ID}.show { opacity: 1; transform: translateX(-50%) translateY(0); }
       #${TOAST_ID} .dmc-toast-action {
         margin-left: 10px;
-        padding: 3px 9px;
-        border: 1px solid #d79a20;
-        border-radius: 999px;
-        background: #fbf1d8;
-        color: #8a6412;
-        font: 600 10px/1.4 ui-monospace, Menlo, monospace;
+        padding: 4px 11px;
+        border: 1px solid #4f6bf5;
+        border-radius: 8px;
+        background: #eef1fe;
+        color: #3b55d8;
+        font: 600 12px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
         cursor: pointer;
         pointer-events: auto;
       }
+      #${TOAST_ID} .dmc-toast-action:hover { background: #e0e7ff; border-color: #3b55d8; }
       #${TOAST_ID}:not(.show) .dmc-toast-action { pointer-events: none; }
       #${TOAST_ID} .dmc-toast-body { display: inline-flex; align-items: center; gap: 9px; }
       #${TOAST_ID} .dmc-toast-mark {
-        flex: none; width: 19px; height: 19px; display: grid; place-items: center;
-        border-radius: 50%; background: #e3e9d5; color: #7a8a68;
-        font: 700 12px/1 sans-serif;
+        flex: none; width: 20px; height: 20px; display: grid; place-items: center;
+        border-radius: 50%; background: #4f6bf5; color: #fff;
+        font: 700 13px/1 sans-serif;
       }
-      #${TOAST_ID}[data-stage="collect"] { background: linear-gradient(180deg, #fbf1d8, #fffdf4); border-color: #ecd39a; color: #8a6412; }
+      #${TOAST_ID} .dmc-toast-mark::before { content: "·"; }
       #${TOAST_ID}[data-stage="collect"] .dmc-toast-mark {
         box-sizing: border-box; background: transparent;
-        border: 2px solid #e0c07a; border-top-color: #d79a20;
+        border: 2px solid #f0d9a8; border-top-color: #d97706;
         animation: dmc-spin .8s linear infinite;
       }
-      #${TOAST_ID}[data-stage="resolved"] { background: linear-gradient(180deg, #fbf1d8, #fffdf4); border-color: #ecd39a; color: #8a6412; }
-      #${TOAST_ID}[data-stage="resolved"] .dmc-toast-mark { background: var(--gold-deep, #d79a20); color: #fffdf6; }
+      #${TOAST_ID}[data-stage="collect"] .dmc-toast-mark::before { content: ""; }
+      #${TOAST_ID}[data-stage="resolved"] .dmc-toast-mark { background: #4f6bf5; }
       #${TOAST_ID}[data-stage="resolved"] .dmc-toast-mark::before { content: "✓"; }
-      #${TOAST_ID}[data-stage="loaded"] { background: linear-gradient(180deg, #e4f0d1, #f6fbee); border-color: #a9c982; color: #456c2b; }
-      #${TOAST_ID}[data-stage="loaded"] .dmc-toast-mark { background: #5d8a3a; color: #fffdf6; }
+      #${TOAST_ID}[data-stage="loaded"] .dmc-toast-mark { background: #16a34a; }
       #${TOAST_ID}[data-stage="loaded"] .dmc-toast-mark::before { content: "✓"; }
       #${MATCH_CARD_ID} .dmc-spin, #${PICKER_ID} .dmp-spin {
         display: inline-block; width: 9px; height: 9px; margin-right: 6px;
@@ -2378,36 +2378,60 @@
     }
   }
 
+  function getVideoContentRect() {
+    if (!video) return null;
+    const vw = video.videoWidth;
+    const vh = video.videoHeight;
+    const cw = video.clientWidth;
+    const ch = video.clientHeight;
+    if (!vw || !vh || !cw || !ch) return null;
+    const fit = (getComputedStyle(video).objectFit || "fill").toLowerCase();
+    if (fit !== "contain") return null; // fill / cover 无黑边，覆盖整个元素
+    const scale = Math.min(cw / vw, ch / vh);
+    const width = vw * scale;
+    const height = vh * scale;
+    return { offsetX: (cw - width) / 2, offsetY: (ch - height) / 2, width, height };
+  }
+
   function updateOverlayRect(force = false) {
     if (!overlay || !video) return;
     const r = video.getBoundingClientRect();
     if (!r.width || !r.height) return;
     const prev = lastVideoRect;
+
+    // object-fit: contain 会在 video 元素内留黑边，弹幕只覆盖实际画面区域
+    const content = getVideoContentRect();
+    let left = r.left;
+    let top = r.top;
+    let width = r.width;
+    let height = r.height;
+    if (content && video.clientWidth && video.clientHeight) {
+      const sx = r.width / video.clientWidth;
+      const sy = r.height / video.clientHeight;
+      left = r.left + content.offsetX * sx;
+      top = r.top + content.offsetY * sy;
+      width = content.width * sx;
+      height = content.height * sy;
+    }
+
     const moved =
       !prev ||
-      Math.abs(prev.left - r.left) > 0.5 ||
-      Math.abs(prev.top - r.top) > 0.5 ||
-      Math.abs(prev.width - r.width) > 0.5 ||
-      Math.abs(prev.height - r.height) > 0.5;
+      Math.abs(prev.left - left) > 0.5 ||
+      Math.abs(prev.top - top) > 0.5 ||
+      Math.abs(prev.width - width) > 0.5 ||
+      Math.abs(prev.height - height) > 0.5;
     if (!force && !moved) return;
     const resized =
       !prev ||
-      Math.abs(prev.width - r.width) > 1 ||
-      Math.abs(prev.height - r.height) > 1;
+      Math.abs(prev.width - width) > 1 ||
+      Math.abs(prev.height - height) > 1;
 
-    overlay.style.left = `${r.left}px`;
-    overlay.style.top = `${r.top}px`;
-    overlay.style.width = `${r.width}px`;
-    overlay.style.height = `${r.height}px`;
+    overlay.style.left = `${left}px`;
+    overlay.style.top = `${top}px`;
+    overlay.style.width = `${width}px`;
+    overlay.style.height = `${height}px`;
 
-    // 祖先带 transform / filter 时 fixed 参照系会整体偏移，用实际矩形反推修正。
-    const actual = overlay.getBoundingClientRect();
-    const dx = r.left - actual.left;
-    const dy = r.top - actual.top;
-    if (Math.abs(dx) > 0.5) overlay.style.left = `${r.left + dx}px`;
-    if (Math.abs(dy) > 0.5) overlay.style.top = `${r.top + dy}px`;
-
-    lastVideoRect = { left: r.left, top: r.top, width: r.width, height: r.height };
+    lastVideoRect = { left, top, width, height };
     if (resized) relayoutActive();
   }
 
@@ -2427,7 +2451,13 @@
       bottom = Math.min(80, Math.max(44, Math.round(h * 0.09)));
     }
     if (!Number.isFinite(bottom) || bottom < 0) bottom = 0;
-    return { w, h, top, bottom, renderH: Math.max(1, h - top - bottom) };
+    const region = Number(s.region);
+    const fullH = Math.max(1, h - top - bottom);
+    const renderH =
+      region > 0 && region < 1
+        ? Math.max(1, Math.min(fullH, Math.round(h * region)))
+        : fullH;
+    return { w, h, top, bottom, renderH };
   }
 
   function loadComments(list) {
@@ -2569,8 +2599,35 @@
     }
   }
 
+  function pickRollLane(now, area, maxLanes) {
+    // 每条轨道记录最后一条滚动弹幕，避免同轨道前后追尾叠加
+    const lastByLane = new Array(maxLanes).fill(null);
+    for (const d of active) {
+      if (d.kind !== "roll" || d.lane >= maxLanes) continue;
+      const prev = lastByLane[d.lane];
+      if (!prev || d.bornTime > prev.bornTime) lastByLane[d.lane] = d;
+    }
+    // 第一轮：优先完全空闲的轨道，让弹幕纵向分散
+    for (let i = 0; i < maxLanes; i++) {
+      if (!lastByLane[i]) return i;
+    }
+    // 第二轮：轨道都被占用时，从轮询起点找可接续轨道，避免总堆在同一条
+    for (let k = 0; k < maxLanes; k++) {
+      const i = (laneCursor + k) % maxLanes;
+      const last = lastByLane[i];
+      const p = (now - last.bornTime) / last.duration;
+      const rightEdge = area.w - p * (area.w + last.width) + last.width;
+      if (rightEdge <= area.w) {
+        laneCursor = (i + 1) % maxLanes;
+        return i;
+      }
+    }
+    return -1; // 所有轨道都忙，丢弃本条
+  }
+
   function spawn(comment, now) {
-    if (!overlay || active.length >= 400) return;
+    const maxCount = Number((config && config.style && config.style.maxCount) || 30);
+    if (!overlay || active.length >= maxCount) return;
     const el = document.createElement("div");
     const mode = Number(comment.mode) || 1;
     const kind =
@@ -2596,11 +2653,21 @@
       Math.min(Number(style.maxLines) || 8, Math.max(1, Math.floor(area.renderH / laneHeight)))
     );
     let lane = 0;
-    if (kind === "roll") lane = laneCursor++ % maxLanes;
-    else if (kind === "top") lane = topLaneCursor++ % maxLanes;
-    else lane = bottomLaneCursor++ % maxLanes;
+    if (kind === "roll") {
+      lane = pickRollLane(now, area, maxLanes);
+      if (lane < 0) {
+        el.remove();
+        return;
+      }
+    } else if (kind === "top") {
+      lane = topLaneCursor++ % maxLanes;
+    } else {
+      lane = bottomLaneCursor++ % maxLanes;
+    }
 
-    const born = Number.isFinite(Number(comment.time)) ? Number(comment.time) : now;
+    let born = Number.isFinite(Number(comment.time)) ? Number(comment.time) : now;
+    // 同一时刻密集弹幕加随机抖动，让它们在水平方向错开，避免右边缘对齐、挤成一列
+    if (kind === "roll") born -= Math.random() * 1.2;
     const d = {
       el,
       kind,
