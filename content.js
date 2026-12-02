@@ -86,6 +86,7 @@
   let lastVideoRect = null;
   let rectObserver = null;
   let settleTimer = 0;
+  let danmuEnabled = true;
 
   init();
 
@@ -94,6 +95,23 @@
     if (!res || !res.ok) return;
     config = res.config;
     rule = findRule(getPageUrl(), config.rules) || manualRule();
+
+    // 弹幕总开关（与配置解耦，不受「保存设置」影响）
+    try {
+      const { danmuEnabled: flag = true } = await chrome.storage.local.get("danmuEnabled");
+      danmuEnabled = flag !== false;
+    } catch (e) {
+      danmuEnabled = true;
+    }
+    // 其他标签页切换开关时同步
+    try {
+      chrome.storage.onChanged.addListener((changes, area) => {
+        if (area === "local" && changes.danmuEnabled) {
+          const next = changes.danmuEnabled.newValue !== false;
+          if (next !== danmuEnabled) applyEnabled(next);
+        }
+      });
+    } catch (e) {}
 
     injectStyle();
     watchVideo();
@@ -115,6 +133,7 @@
           hasVideo: !!video,
           rule: rule.name,
           loaded: comments.length,
+          enabled: danmuEnabled,
           episode: currentEpisode,
           autoMatched,
           url: location.href
@@ -153,6 +172,9 @@
       } else if (msg.type === "CONTENT_CLEAR_DANMU") {
         clearDanmu();
         sendResponse({ ok: true });
+      } else if (msg.type === "CONTENT_SET_ENABLED") {
+        applyEnabled(msg.enabled !== false);
+        sendResponse({ ok: true, enabled: danmuEnabled });
       } else if (msg.type === "CONTENT_EXPORT_DANMU") {
         sendResponse({
           ok: true,
@@ -224,11 +246,16 @@
     "h1", "h2", "h3", "h4", "h5",
     "[class*='title']", "[class*='name']", "[class*='video-title']",
     "[class*='film-name']", "[class*='movie-name']", "[class*='anime-title']",
-    "[class*='drama-title']", "[id*='title']", "[id*='name']",
+    "[class*='drama-title']", "[class*='file-name']", "[class*='filename']",
+    "[class*='file_name']",
+    "[id*='title']", "[id*='name']",
     "[data-title]", "[data-name]", "figcaption"
   ];
   const NOISE =
-    /^(首页|播放|登录|注册|搜索|导航|更多|全部|详情|视频|电影|电视剧|综艺|动漫|选集|剧集|下一集|上一集|正片|预告|花絮|完结|更新至.*集|第\d+集|player\s*version\b.*|video\s*(volume|time|duration|speed|quality|rate)\s*:?.*|play\s*speed\s*:?.*|video\s*player\b.*|video\s*url\b.*|play\s*url\b.*|player\s*url\b.*|video\s*source\b.*|full\s*screen\b.*|loading\b.*|buffering\b.*|版本.*|v?\d+(\.\d+){1,4})$/i;
+    /^(首页|播放|登录|注册|搜索|导航|更多|全部|详情|视频|电影|电视剧|综艺|动漫|选集|剧集|下一集|上一集|正片|预告|花絮|完结|更新至.*集|第\d+集|收银台|充值|开通会员|会员|投屏|下载|客户端|扫码|二维码|广告|推广|客服|反馈|帮助|关于我们|隐私|协议|立即购买|付费|免费|分享|收藏|评论|倍速|清晰度|画质|全屏|字幕|设置|个人中心|我的|player\s*version\b.*|video\s*(volume|time|duration|speed|quality|rate)\s*:?.*|play\s*speed\s*:?.*|video\s*player\b.*|video\s*url\b.*|play\s*url\b.*|player\s*url\b.*|video\s*source\b.*|full\s*screen\b.*|loading\b.*|buffering\b.*|版本.*|v?\d+(\.\d+){1,4})$/i;
+
+  // 形如 S01E29 的集数标记：出现在文件名里，说明这条候选就是当前播放内容
+  const FILE_EPISODE = /(?:^|[\s._\-\[\]()])S\d{1,2}[\s._-]*E\d{1,4}(?:[\s._\-\[\]()]|$)/i;
 
   function collectCandidates() {
     const found = [];
@@ -311,7 +338,13 @@
     }
     add(document.title, 16);
 
+    // 带 SxxExx 的文件名（雪中悍刀行 S01E29.mkv）比泛标题更精确，直接置顶：
+    // 它既标明作品也标明集数，而 h1 / og:title 往往只是作品页的综合标题
     return found
+      .map((c) => ({
+        ...c,
+        score: c.score + (c.text.length <= 80 && FILE_EPISODE.test(c.text) ? 800 : 0)
+      }))
       .sort((a, b) => b.score - a.score)
       .slice(0, 12)
       .map((c) => c.text);
@@ -329,14 +362,57 @@
   }
 
   function getTitle() {
-    return collectCandidates()[0] || "";
+    const list = collectCandidates();
+    if (list.length) {
+      const first = list[0];
+      // 短词只在确实被更长候选包含时才替换，避免把「繁花」「狂飙」这类真片名换掉
+      if (first.length <= 4 && !/\d/.test(first)) {
+        const better = list.find((t) => t.length > first.length && t.includes(first));
+        if (better) return better;
+      }
+      return first;
+    }
+    // 页面结构没提供可用标题时，退到已识别的关键字 / 当前集名
+    const fallback = cleanTitle(matchedKeyword) || cleanTitle(currentEpisode);
+    if (fallback) return fallback;
+    const docTitle = cleanTitle(document.title);
+    return docTitle && !NOISE.test(docTitle) ? docTitle : "";
   }
 
+  // 标题清洗用的词表：类型标签、站点名、宣传后缀
+  const TITLE_TYPE =
+    "国产剧|电视剧|电影|综艺|动漫|动画|纪录片|美剧|韩剧|日剧|港剧|台剧|泰剧|短剧|国漫|日漫|伦理片|动作片|喜剧片";
+  const TITLE_SITE =
+    "腾讯视频|爱奇艺|优酷|芒果TV|哔哩哔哩|bilibili|夸克网盘|夸克|西瓜视频|抖音|搜狐视频|咪咕视频|PP视频|新浪视频";
+  const TITLE_TAIL =
+    "在线观看|在线播放|免费观看|免费在线观看|高清完整版|高清正版|完整版|全集在线观看|全集|高清版|超清版|高清|超清|蓝光|1080P|4K|HD|电视剧|电影|综艺|动漫|纪录片";
+
+  /**
+   * 把页面标题洗成可搜索的片名。
+   * 例：`雪中悍刀行(2021)【国产剧】 from tencent` → `雪中悍刀行`
+   *     `庆余年 第二季_哔哩哔哩_bilibili` → `庆余年 第二季`
+   */
   function cleanTitle(value) {
-    return String(value || "")
-      .replace(/\s+/g, " ")
-      .replace(/\s*[-|—_]\s*(洛雪TV|影视推荐).*$/i, "")
-      .trim();
+    let s = String(value || "").replace(/\s+/g, " ").trim();
+    // 文件名形式的标题先去掉扩展名：雪中悍刀行 S01E29.mkv → 雪中悍刀行 S01E29
+    s = s.replace(/\.(mp4|mkv|avi|rmvb|rm|mov|webm|flv|ts|m4v|wmv|mpeg|mpg)$/i, "");
+    s = s.replace(/\s*[-|—_]\s*(洛雪TV|影视推荐).*$/i, "");
+    // 抓取来源尾巴：「xxx from tencent」
+    s = s.replace(/\s+from\s+[A-Za-z0-9.&_-]+(?:\s+[A-Za-z0-9.&_-]+){0,2}\s*$/i, "");
+    // 年份、类型标签、站点名、宣传词经常层层叠在一起，循环剥到不再变化
+    for (let i = 0; i < 6; i++) {
+      const next = s
+        .replace(/[（(]\s*(?:19|20)\d{2}\s*[)）]/g, " ")
+        .replace(new RegExp(`^\\s*[【\\[（(]\\s*(?:${TITLE_TYPE})\\s*[】\\]）)]\\s*`, "i"), "")
+        .replace(new RegExp(`\\s*[【\\[（(]\\s*(?:${TITLE_TYPE})\\s*[】\\]）)]`, "i"), "")
+        .replace(new RegExp(`[\\s_\\-—|]+(?:${TITLE_SITE})\\s*$`, "i"), "")
+        .replace(new RegExp(`\\s*[-|—_]?\\s*(?:${TITLE_TAIL})\\s*$`, "i"), "")
+        .replace(/\s+/g, " ")
+        .trim();
+      if (next === s) break;
+      s = next;
+    }
+    return s;
   }
 
   function openMatchCard() {
@@ -2326,6 +2402,7 @@
       overlay.id = OVERLAY_ID;
       overlayHomeParent = overlayHomeParent || document.body || document.documentElement;
       applyStyle();
+      overlay.style.display = danmuEnabled ? "" : "none";
     }
     if (!overlayHomeParent || !overlayHomeParent.isConnected) {
       overlayHomeParent = document.body || document.documentElement;
@@ -2490,6 +2567,24 @@
     loadedSrc = "";
   }
 
+  /* 弹幕总开关：关闭即清屏并停止生成，开启从当前位置继续，不补播关闭期间的弹幕 */
+  function applyEnabled(on) {
+    danmuEnabled = on !== false;
+    if (!overlay) return;
+    if (!danmuEnabled) {
+      clearActive();
+      overlay.style.display = "none";
+      return;
+    }
+    overlay.style.display = "";
+    const t = video ? video.currentTime || 0 : 0;
+    lastTime = t;
+    emitted = lowerBound(comments, t);
+    laneCursor = 0;
+    topLaneCursor = 0;
+    bottomLaneCursor = 0;
+  }
+
   function resetDanmu() {
     clearActive();
     laneCursor = 0;
@@ -2517,9 +2612,13 @@
     if (!video || !overlay) return;
     updateOverlayRect();
     updateMatchBtnRect();
+    if (overlay.style.display !== (danmuEnabled ? "" : "none")) {
+      overlay.style.display = danmuEnabled ? "" : "none";
+    }
     const fsEl = document.fullscreenElement || null;
     if (fsEl !== lastFullscreenEl) mountOverlay();
     checkAutoNext();
+    if (!danmuEnabled) return;
     if (!comments.length || video.ended) return;
 
     const t = video.currentTime || 0;
@@ -2626,6 +2725,7 @@
   }
 
   function spawn(comment, now) {
+    if (!danmuEnabled) return;
     const maxCount = Number((config && config.style && config.style.maxCount) || 30);
     if (!overlay || active.length >= maxCount) return;
     const el = document.createElement("div");

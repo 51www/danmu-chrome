@@ -3,6 +3,7 @@ let state = null;
 let popupConfig = null;
 let editingRuleIndex = -1;
 let saveTimer = null;
+let actionBusy = false;
 
 const $ = (id) => document.getElementById(id);
 
@@ -59,9 +60,11 @@ async function autoResolveAndLoad(parsed) {
   clearResults();
   $("episode").textContent = res.episode || "-";
   $("count").textContent = String(res.comments.length);
-  setMessage(`已按《${parsed.name}》第 ${parsed.episode} 集装填 ${res.comments.length} 条弹幕`, "success");
-  setFlowStage("loaded", `已按第 ${parsed.episode} 集装填 ${res.comments.length} 条弹幕`);
   await refreshState();
+  setMessage(
+    `已装填《${res.anime || parsed.name}》第 ${res.episode} 集 · ${res.comments.length} 条弹幕`,
+    "success"
+  );
   return true;
 }
 
@@ -104,8 +107,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   $("keyword").addEventListener("keydown", (e) => {
     if (e.key === "Enter") doSearch();
   });
-  $("clearBtn").addEventListener("click", clearDanmu);
-  $("exportAssBtn").addEventListener("click", exportAss);
+  $("danmuToggle").addEventListener("change", setDanmuEnabled);
+  $("exportLink").addEventListener("click", exportAss);
   $("autoMatchBtn").addEventListener("click", autoMatch);
   $("addCurrentSite").addEventListener("click", addCurrentSite);
   bindSettings();
@@ -131,7 +134,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   });
 
-  await Promise.all([refreshState(), loadConfig()]);
+  await Promise.all([refreshState(), loadConfig(), loadDanmuToggle()]);
 });
 
 async function refreshState() {
@@ -140,23 +143,17 @@ async function refreshState() {
     const res = await chrome.tabs.sendMessage(tabId, { type: "CONTENT_GET_STATE" });
     if (!res || !res.ok) throw new Error("内容脚本无响应");
     state = res;
+    if (typeof res.enabled === "boolean") $("danmuToggle").checked = res.enabled;
+    $("exportLink").disabled = !(res.loaded > 0);
     setTag($("ruleName"), res.rule || "未命中清单", !!res.rule);
     $("title").textContent = res.title || "-";
     $("episode").textContent = res.episode || "-";
-    $("wizardState").textContent = formatWizardState(res);
+    const ws = formatWizardState(res);
+    $("wizardState").textContent = ws === "-" ? "" : ws;
     $("count").textContent = String(res.loaded || 0);
     const loaded = res.loaded || 0;
-    setTag(
-      $("matchSource"),
-      loaded ? (res.autoMatched ? "自动匹配" : "手动选择") : "未装填",
-      loaded && res.autoMatched ? true : null
-    );
     if (loaded > 0) {
-      setMessage(
-        res.autoMatched ? `已自动匹配并加载 ${loaded} 条弹幕` : `已加载 ${loaded} 条弹幕`,
-        "success"
-      );
-      setFlowStage("loaded", `已装填 ${loaded} 条弹幕`);
+      setFlowStage("loaded", res.autoMatched ? "自动匹配完成" : "已装填");
     } else if ($("flow") && $("flow").dataset.stage === "loaded") {
       setFlowStage("idle", "等待匹配");
     }
@@ -168,12 +165,12 @@ async function refreshState() {
     }
   } catch (e) {
     state = null;
+    $("exportLink").disabled = true;
     setTag($("ruleName"), "未命中清单", false);
     $("title").textContent = "-";
     $("episode").textContent = "-";
-    $("wizardState").textContent = "-";
+    $("wizardState").textContent = "";
     $("count").textContent = "0";
-    setTag($("matchSource"), "未装填", null);
     setMessage("当前网址不在清单中，仍可手动搜索；加载弹幕时会向当前页注入弹幕层。", "error");
   }
 }
@@ -252,65 +249,88 @@ async function loadEpisodes(anime) {
 }
 
 async function autoMatch() {
-  if (!(await requireContentScript())) {
-    setFlowStage("idle", "无法注入弹幕层");
-    return;
-  }
-  setMessage("正在按站点标题规则匹配关键词…", "loading");
-  setFlowStage("collect", "正在采集页面标题关键词…");
+  if (actionBusy) return;
+  actionBusy = true;
+  const btn = $("autoMatchBtn");
+  // 先给反馈，再干活：按钮切成 spinner，状态卡右侧立刻显示进度
+  setBusy(btn, true);
+  setWizardHint("匹配中…");
+  setMessage("正在读取页面标题…", "loading");
   try {
-    let frames = [];
-    try {
-      frames = (await chrome.webNavigation.getAllFrames({ tabId })) || [];
-    } catch (e) {}
-    if (!frames.length) frames = [{ frameId: 0 }];
-    const results = await Promise.all(
-      frames.map((frame) =>
-        chrome.tabs
-          .sendMessage(tabId, { type: "CONTENT_AUTO_MATCH" }, { frameId: frame.frameId })
-          .catch(() => null)
-      )
-    );
-    const candidates = [];
-    const seen = new Set();
-    for (const res of results) {
-      for (const text of res?.candidates || []) {
-        if (seen.has(text)) continue;
-        seen.add(text);
-        candidates.push(text);
-      }
-    }
-
-    for (const text of candidates) {
-      const parsed = parseStructuredKeyword(text);
-      if (!parsed) continue;
-      try {
-        if (await autoResolveAndLoad(parsed)) return;
-      } catch (e) {
-        console.info("[danmu] 结构化候选装填失败", e && e.message ? e.message : String(e));
-      }
-    }
-
-    const list = $("keywordOptions");
-    list.innerHTML = "";
-    candidates.forEach((text) => {
-      const option = document.createElement("option");
-      option.value = text;
-      list.appendChild(option);
-    });
-    if (!candidates.length) {
-      setMessage("未能按规则定位到标题，请手动输入关键词后点「搜索」。", "error");
-      setFlowStage("idle", "未采集到关键词");
+    if (!(await requireContentScript())) {
+      setWizardHint("");
       return;
     }
-    $("keyword").value = candidates[0];
-    await refreshState();
-    setMessage(`已找到 ${candidates.length} 个候选关键词，可下拉选择；点「搜索」加载弹幕。`, "success");
-    setFlowStage("resolved", `已采集 ${candidates.length} 个候选关键词`);
-  } catch (e) {
-    setMessage(`自动匹配失败：${e.message || String(e)}`, "error");
-    setFlowStage("idle", "自动匹配失败，请重试");
+    try {
+      let frames = [];
+      try {
+        frames = (await chrome.webNavigation.getAllFrames({ tabId })) || [];
+      } catch (e) {}
+      if (!frames.length) frames = [{ frameId: 0 }];
+      const results = await Promise.all(
+        frames.map((frame) =>
+          chrome.tabs
+            .sendMessage(tabId, { type: "CONTENT_AUTO_MATCH" }, { frameId: frame.frameId })
+            .catch(() => null)
+        )
+      );
+      const candidates = [];
+      const seen = new Set();
+      for (const res of results) {
+        for (const text of res?.candidates || []) {
+          if (seen.has(text)) continue;
+          seen.add(text);
+          candidates.push(text);
+        }
+      }
+
+      for (let i = 0; i < candidates.length; i++) {
+        const parsed = parseStructuredKeyword(candidates[i]);
+        if (!parsed) continue;
+        setWizardHint(`装填中… ${i + 1}/${candidates.length}`);
+        try {
+          if (await autoResolveAndLoad(parsed)) return;
+        } catch (e) {
+          console.info("[danmu] 结构化候选装填失败", e && e.message ? e.message : String(e));
+        }
+      }
+
+      const list = $("keywordOptions");
+      list.innerHTML = "";
+      candidates.forEach((text) => {
+        const option = document.createElement("option");
+        option.value = text;
+        list.appendChild(option);
+      });
+      if (!candidates.length) {
+        setMessage("未能按规则定位到标题，请手动输入关键词后点「搜索」。", "error");
+        setWizardHint("");
+        return;
+      }
+      $("keyword").value = candidates[0];
+      await refreshState();
+      setMessage(`已找到 ${candidates.length} 个候选关键词，可下拉选择；点「搜索」加载弹幕。`, "success");
+    } catch (e) {
+      setMessage(`自动匹配失败：${e.message || String(e)}`, "error");
+      setWizardHint("");
+    }
+  } finally {
+    setBusy(btn, false);
+    actionBusy = false;
+    if (($("wizardState").textContent || "").trim() === "匹配中…") setWizardHint("");
   }
+}
+
+/* 按钮忙碌态：禁用并显示 spinner */
+function setBusy(btn, busy) {
+  if (!btn) return;
+  btn.classList.toggle("is-busy", busy);
+  btn.disabled = busy;
+}
+
+/* 状态卡右下角的临时进度提示，任何真实状态刷新都会把它覆盖掉 */
+function setWizardHint(text) {
+  $("wizardState").textContent = text || "";
 }
 
 async function ensureContentScript() {
@@ -327,9 +347,9 @@ async function ensureContentScript() {
       files: ["content.js"]
     });
   } catch (e) {}
-  await new Promise((resolve) => setTimeout(resolve, 800));
-  for (let i = 0; i < 10; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 100));
+  // 轮询代替固定等待：脚本本来就在页面时，第一次就能通，省掉近 1 秒空转
+  for (let i = 0; i < 20; i++) {
+    await new Promise((resolve) => setTimeout(resolve, i === 0 ? 150 : 100));
     try {
       await chrome.tabs.sendMessage(tabId, { type: "CONTENT_PING" });
       return { ok: true };
@@ -371,8 +391,8 @@ async function loadComments(episode) {
       anime: episode.animeTitle || ""
     });
     if (!send || !send.ok) throw new Error("弹幕层未就绪，请重试");
-    setMessage(`已加载 ${res.comments.length} 条弹幕：${episodeLabel}`, "success");
-    setFlowStage("loaded", `已装填 ${res.comments.length} 条弹幕`);
+    setMessage("", "");
+    setFlowStage("loaded", `已装填 · ${episodeLabel}`);
     state = state || {};
     state.loaded = res.comments.length;
     $("count").textContent = String(res.comments.length);
@@ -389,11 +409,37 @@ async function clearDanmu() {
     await chrome.tabs.sendMessage(tabId, { type: "CONTENT_CLEAR_DANMU" });
     $("count").textContent = "0";
     $("episode").textContent = "-";
-    setMessage("已清除弹幕", "success");
-    setFlowStage("idle", "已清除弹幕");
+    setFlowStage("idle", "已清空");
   } catch (e) {
-    setMessage("清除失败，请重试", "error");
     setFlowStage("idle", "清除失败，请重试");
+  }
+}
+
+/* 弹幕总开关：持久化到 storage，并通知当前页即时生效 */
+async function setDanmuEnabled() {
+  const enabled = $("danmuToggle").checked;
+  try {
+    await chrome.storage.local.set({ danmuEnabled: enabled });
+  } catch (e) {}
+  if (!(await requireContentScript())) {
+    setFlowStage("idle", enabled ? "已开启，刷新页面后生效" : "已关闭，刷新页面后生效");
+    return;
+  }
+  try {
+    await chrome.tabs.sendMessage(tabId, { type: "CONTENT_SET_ENABLED", enabled });
+    await refreshState();
+    setMessage(enabled ? "弹幕已开启" : "弹幕已关闭", enabled ? "success" : "");
+  } catch (e) {
+    setMessage("当前页面无法响应，请刷新后重试", "error");
+  }
+}
+
+async function loadDanmuToggle() {
+  try {
+    const { danmuEnabled = true } = await chrome.storage.local.get("danmuEnabled");
+    $("danmuToggle").checked = danmuEnabled !== false;
+  } catch (e) {
+    $("danmuToggle").checked = true;
   }
 }
 

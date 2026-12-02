@@ -464,6 +464,34 @@
         font: 13px/1.55 var(--sans);
       }
 
+      /* 固定窗口高度：内容多少都不跳动，超出在面板内滚动 */
+      html { width: 380px; }
+      body {
+        width: 380px;
+        height: 400px;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      header { flex: none; }
+      #panelDanmu,
+      #panelSettings {
+        flex: 1;
+        min-height: 0;
+        max-height: none;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+      }
+      #panelDanmu::-webkit-scrollbar,
+      #panelSettings::-webkit-scrollbar { width: 8px; }
+      #panelDanmu::-webkit-scrollbar-thumb,
+      #panelSettings::-webkit-scrollbar-thumb {
+        background: #d8dce3;
+        border-radius: 4px;
+      }
+      #panelDanmu::-webkit-scrollbar-thumb:hover,
+      #panelSettings::-webkit-scrollbar-thumb:hover { background: #bcc3ce; }
+
       /* 头部：干净白底，去渐变与重阴影 */
       header {
         background: #fff;
@@ -586,32 +614,6 @@
       }
       #message.error::before { content: "!"; background: #e5484d; color: #fff; }
 
-      /* 流程轨道：统一白底，主色进度 */
-      .flow {
-        background: #fff;
-        border: 1px solid var(--line);
-        border-radius: 12px;
-        box-shadow: 0 1px 2px rgba(16,24,40,0.04);
-      }
-      .flow[data-stage="collect"],
-      .flow[data-stage="loaded"] { background: #fff; border-color: var(--line); }
-      .flow__rail { background: var(--line); }
-      .flow__progress { background: linear-gradient(90deg, var(--accent), #7b95ff); }
-      .flow__dot { border-color: #c7cdd6; }
-      .flow__step--active .flow__dot { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 4px rgba(79,107,245,0.16); }
-      .flow__step--done .flow__dot { background: var(--accent); border-color: var(--accent); }
-      .flow__pulse, .flow__step--active .flow__pulse { border-color: var(--accent); }
-      .flow__step--active .flow__label { color: var(--accent-deep); }
-      .flow__step--done .flow__label { color: var(--accent-deep); }
-      .flow__detail {
-        background: #f7f8fa;
-        border: 1px solid var(--line);
-        color: var(--muted);
-      }
-      .flow[data-stage="collect"] .flow__detail,
-      .flow[data-stage="resolved"] .flow__detail { color: var(--ink); }
-      .flow[data-stage="loaded"] .flow__detail { color: var(--accent-deep); font-weight: 600; }
-
       /* 结果列表 */
       .result-item { border-radius: 10px; }
       .result-item:hover { background: var(--accent-soft); border-color: var(--accent); }
@@ -644,6 +646,343 @@
       #configStatus.ok::before { color: #16a34a; }
       #configStatus.err { color: #c0392b; }
       #configStatus.err::before { color: #e5484d; }
+
+      /* 获取步骤：单行极简状态，无底色块，靠圆点与字重区分阶段 */
+      .flow {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 10px;
+        padding: 2px 1px;
+        background: transparent;
+        border: 0;
+        border-radius: 0;
+        box-shadow: none;
+      }
+      .flow[data-stage="collect"],
+      .flow[data-stage="resolved"],
+      .flow[data-stage="loaded"] {
+        background: transparent;
+        border-color: transparent;
+      }
+      .flow__steps {
+        position: static;
+        flex: none;
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        gap: 0;
+      }
+      .flow__rail { display: none; }
+      .flow__step,
+      .flow__step:first-of-type,
+      .flow__step:last-of-type {
+        flex: none;
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        gap: 5px;
+        padding: 0;
+      }
+      .flow__step + .flow__step { position: relative; margin-left: 20px; }
+      .flow__step + .flow__step::before {
+        content: "";
+        position: absolute; left: -14px; top: 50%;
+        width: 9px; height: 1px;
+        background: #dcdfe5;
+      }
+      .flow__dot {
+        position: relative;
+        box-sizing: border-box;
+        width: 7px; height: 7px;
+        border-radius: 50%;
+        border: 1.5px solid #aeb6c2;
+        background: #fff;
+      }
+      .flow__pulse, .flow__check { display: none !important; }
+      .flow__label {
+        font: 500 11px/1 var(--sans);
+        letter-spacing: 0;
+        color: #8b93a1;
+      }
+      .flow__step--active .flow__dot {
+        background: var(--accent);
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px rgba(79,107,245,0.14);
+      }
+      .flow__step--active .flow__label { color: var(--accent-deep); font-weight: 600; }
+      .flow__step--done .flow__dot { background: var(--accent); border-color: var(--accent); }
+      .flow__step--done .flow__label { color: var(--accent-deep); font-weight: 600; }
+      .flow__detail {
+        flex: 1; min-width: 0;
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        margin: 0;
+        padding: 0;
+        background: none;
+        border: 0;
+        font: 11px/1.3 var(--sans);
+        text-align: right;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        color: var(--muted);
+      }
+      .flow__detail::before { display: none; }
+      .flow[data-stage="collect"] .flow__detail,
+      .flow[data-stage="resolved"] .flow__detail { color: #b45309; }
+      .flow[data-stage="loaded"] .flow__detail { color: #15803d; font-weight: 600; }
+
+      /* 提示条：压低存在感，保留左色条 + 图标 */
+      #message {
+        padding: 8px 10px;
+        gap: 8px;
+        border-left-width: 3px;
+        border-radius: 9px;
+        font-size: 11.5px;
+        line-height: 1.5;
+      }
+      #message::before { width: 16px; height: 16px; font-size: 11px; }
+      #message.error { background: #fdf4f4; border-color: #f4dada; border-left-color: #e5484d; color: #b42318; }
+      #message.success { background: #f1fbf4; border-color: #d3eedb; border-left-color: #16a34a; color: #15803d; }
+      #message.loading { background: #fffbf0; border-color: #f6e6c4; border-left-color: #f59e0b; color: #a16207; }
+
+      /* 底部说明：浅卡片收尾；弹幕页让说明贴底，避免中部大片空白 */
+      #panelDanmu {
+        display: flex;
+        flex-direction: column;
+      }
+      #panelDanmu > * { flex-shrink: 0; }
+      #panelDanmu > .tip { margin-top: auto; }
+      .tip {
+        margin-top: 14px;
+        padding: 10px 11px;
+        background: #f7f8fa;
+        border: 1px solid #eef0f4;
+        border-radius: 10px;
+        font-size: 11px;
+        line-height: 1.65;
+        color: #8a919c;
+      }
+
+      /* 顶部状态卡：压成「标题 + 元信息」两行，省掉六行空占位 */
+      .status-card { padding: 13px 14px 12px; }
+
+      /* 操作按钮：统一 36px 高、8px 间距 */
+      .actions { gap: 8px; margin-top: 10px; }
+      .actions button { height: 36px; }
+      .status-top { display: flex; align-items: center; gap: 8px; }
+      .status-title {
+        flex: 1; min-width: 0;
+        font-size: 14px; font-weight: 650; color: var(--ink);
+        letter-spacing: -0.01em;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
+      .status-rule { flex: none; display: inline-flex; }
+
+      /* 剧集行：最多两行，避免长标题把卡片撑过头 */
+      .status-episode {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        margin-top: 9px;
+        padding-top: 9px;
+        border-top: 1px solid #f1f3f6;
+        font-size: 11.5px;
+        line-height: 1.55;
+      }
+      .status-label { flex: none; color: #a0a7b2; }
+      .status-episode-text {
+        flex: 1;
+        min-width: 0;
+        color: #4d5560;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+      /* 底部行：弹幕数（可点导出）+ 装填进度 */
+      .status-foot {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 9px;
+        padding-top: 9px;
+        border-top: 1px solid #f1f3f6;
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .status-card .tag { font-size: 10px; padding: 1px 7px; border-radius: 6px; }
+      .status-meta {
+        display: flex; align-items: center; gap: 7px;
+        margin-top: 7px; font-size: 11px; line-height: 1.4;
+        color: var(--muted); flex-wrap: wrap;
+      }
+      .status-meta b {
+        color: var(--ink); font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      .meta-dot { flex: none; width: 3px; height: 3px; border-radius: 50%; background: #c7cdd6; }
+      .meta-tag { display: inline-flex; }
+      .meta-progress {
+        margin-left: auto; max-width: 46%;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        color: #9aa1ad;
+      }
+
+      /* 弹幕条数：有数据时变链接，点击导出 ASS */
+      .meta-link {
+        display: inline-flex;
+        align-items: baseline;
+        gap: 2px;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        background: none;
+        font: 11px/1.4 var(--sans);
+        color: var(--muted);
+        cursor: pointer;
+        border-radius: 4px;
+      }
+      .meta-link:hover { background: none; border-color: transparent; }
+      .meta-link b {
+        color: var(--accent-deep);
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        text-decoration: underline;
+        text-decoration-thickness: 1px;
+        text-underline-offset: 3px;
+        text-decoration-color: #c3cdfa;
+        transition: color .15s, text-decoration-color .15s;
+      }
+      .meta-link:hover b { color: var(--accent); text-decoration-color: var(--accent); }
+      .meta-link:hover .meta-unit { color: var(--accent-deep); }
+      .meta-unit { font-size: 11px; color: var(--muted); }
+      .meta-link:disabled { cursor: default; }
+      .meta-link:disabled b { color: var(--ink); text-decoration: none; }
+      .meta-link:disabled .meta-unit { color: var(--muted); }
+
+      /* 搜索行：输入框 + 两个纯图标按钮，把宽度全留给输入 */
+      .search { align-items: stretch; gap: 8px; }
+      .search button { flex: none; height: 36px; padding: 0 11px; white-space: nowrap; }
+      .icon-btn {
+        flex: none;
+        width: 36px; height: 36px;
+        padding: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 10px;
+      }
+      .search .icon-btn { padding: 0; }
+      .icon-btn svg { width: 15px; height: 15px; flex: none; }
+      .btn-soft {
+        background: var(--accent-soft);
+        border-color: #cfd8fd;
+        color: var(--accent-deep);
+        font-weight: 600;
+      }
+      .btn-soft:hover { background: #e4e9fe; border-color: var(--accent); }
+
+      /* 弹幕开关 */
+      .switch {
+        display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+        height: 36px; padding: 0 10px;
+        border: 1px solid var(--line); border-radius: 10px; background: #fff;
+        cursor: pointer; user-select: none;
+        font: 600 12px var(--sans); color: var(--ink);
+        transition: border-color .15s, background .15s;
+      }
+      .switch:hover { border-color: #c9d2ea; background: #fafbff; }
+      .switch input {
+        position: absolute; width: 1px; height: 1px;
+        opacity: 0; pointer-events: none;
+      }
+      .switch__track {
+        position: relative; flex: none;
+        width: 34px; height: 19px; border-radius: 10px;
+        background: #d7dbe2; transition: background .18s;
+      }
+      .switch__dot {
+        position: absolute; top: 2px; left: 2px;
+        width: 15px; height: 15px; border-radius: 50%;
+        background: #fff; box-shadow: 0 1px 2px rgba(16,24,40,.25);
+        transition: transform .18s;
+      }
+      .switch input:checked + .switch__track { background: var(--accent); }
+      .switch input:checked + .switch__track .switch__dot { transform: translateX(15px); }
+      .switch input:focus-visible + .switch__track { box-shadow: 0 0 0 3px var(--accent-soft); }
+      .switch__label { line-height: 1; }
+
+      /* 顶部常驻开关：贴在 tab 左侧，无边框融入 header */
+      .switch--header {
+        margin-left: auto; margin-right: 8px;
+        height: 28px; padding: 0 8px;
+        border: 0; border-radius: 8px; background: transparent;
+        gap: 6px;
+        font: 600 11px var(--sans); color: var(--muted);
+      }
+      .switch--header:hover { background: transparent; }
+      .switch--header .switch__track { width: 30px; height: 17px; }
+      .switch--header .switch__dot { width: 13px; height: 13px; }
+      .switch--header input:checked + .switch__track .switch__dot { transform: translateX(13px); }
+      .switch--header:has(input:checked) .switch__label { color: var(--accent-deep); }
+
+      /* 头部：整行垂直居中，右侧新增站点图标 */
+      header { align-items: center; }
+      .header-add {
+        flex: none;
+        width: 26px; height: 26px;
+        margin-left: 6px;
+        padding: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #fff;
+        color: #8a919c;
+        cursor: pointer;
+        transition: color .15s, border-color .15s, background .15s;
+      }
+      .header-add svg { width: 14px; height: 14px; }
+      .header-add:hover {
+        color: var(--accent);
+        border-color: #cfd8fd;
+        background: var(--accent-soft);
+      }
+
+      /* 幽灵图标按钮：白底描边，用于导出等次要动作 */
+      .icon-btn--ghost {
+        background: #fff;
+        border-color: var(--line);
+        color: #8a919c;
+      }
+      .icon-btn--ghost:hover {
+        color: var(--accent);
+        border-color: #cfd8fd;
+        background: var(--accent-soft);
+      }
+
+      /* 搜索行统一垂直居中 */
+      .search { align-items: center; }
+
+      /* 图标按钮忙碌态：换成一圈 spinner，点击瞬间就有反馈 */
+      .icon-btn.is-busy { position: relative; cursor: progress; }
+      .icon-btn.is-busy:disabled { opacity: 1; }
+      .icon-btn.is-busy svg { opacity: 0; }
+      .icon-btn.is-busy::after {
+        content: "";
+        position: absolute;
+        width: 14px;
+        height: 14px;
+        border: 2px solid currentColor;
+        border-top-color: transparent;
+        border-radius: 50%;
+        animation: iconSpin 0.7s linear infinite;
+      }
+      @keyframes iconSpin { to { transform: rotate(360deg); } }
     </style>
   </head>
   <body>
@@ -656,80 +995,57 @@
         </span>
         <h1>幕伴</h1>
       </div>
+      <label class="switch switch--header" title="弹幕开关">
+        <input type="checkbox" id="danmuToggle" checked />
+        <span class="switch__track"><i class="switch__dot"></i></span>
+      </label>
       <div class="tabs" role="tablist" aria-label="幕伴功能">
         <button class="tab" id="tabDanmu" role="tab" aria-selected="true" aria-controls="panelDanmu">弹幕</button>
         <button class="tab" id="tabSettings" role="tab" aria-selected="false" aria-controls="panelSettings">设置</button>
       </div>
+      <button class="header-add" id="addCurrentSite" title="添加当前网站到清单" aria-label="添加当前网站到清单">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M12 5v14M5 12h14" />
+        </svg>
+      </button>
     </header>
 
     <section id="panelDanmu" role="tabpanel" aria-labelledby="tabDanmu">
-      <div class="card">
-        <div class="row"><span class="label">清单规则</span><span class="value" id="ruleName">-</span></div>
-        <div class="row"><span class="label">视频标题</span><span class="value" id="title">-</span></div>
-        <div class="row"><span class="label">当前剧集</span><span class="value" id="episode">-</span></div>
-        <div class="row"><span class="label">装填进度</span><span class="value" id="wizardState">-</span></div>
-        <div class="row"><span class="label">弹幕条数</span><span class="value" id="count">0</span></div>
-        <div class="row"><span class="label">装填方式</span><span class="value" id="matchSource">-</span></div>
-      </div>
-
-      <div class="flow" id="flow" data-stage="idle" role="status" aria-live="polite">
-        <div class="flow__steps">
-          <div class="flow__rail"><span class="flow__progress"></span></div>
-          <span class="flow__step" id="flowStep1">
-            <span class="flow__dot"><i class="flow__pulse"></i><i class="flow__check"></i></span>
-            <span class="flow__label">采集</span>
-          </span>
-          <span class="flow__step" id="flowStep2">
-            <span class="flow__dot"><i class="flow__pulse"></i><i class="flow__check"></i></span>
-            <span class="flow__label">确定</span>
-          </span>
-          <span class="flow__step" id="flowStep3">
-            <span class="flow__dot"><i class="flow__pulse"></i><i class="flow__check"></i></span>
-            <span class="flow__label">装填</span>
-          </span>
+      <div class="card status-card">
+        <div class="status-top">
+          <span class="status-title" id="title">-</span>
+          <span class="status-rule" id="ruleName"></span>
         </div>
-        <div class="flow__detail" id="flowDetail">等待匹配</div>
+        <div class="status-episode">
+          <span class="status-label">剧集</span>
+          <span class="status-episode-text" id="episode">-</span>
+        </div>
+        <div class="status-foot">
+          <button class="meta-link" id="exportLink" title="点击导出 ASS 弹幕" disabled>
+            <b id="count">0</b><span class="meta-unit">条</span>
+          </button>
+          <span class="meta-progress" id="wizardState"></span>
+        </div>
       </div>
 
-      <label for="keyword">弹幕搜索关键字</label>
       <div class="search">
-        <input id="keyword" list="keywordOptions" placeholder="输入影片名称，或点自动匹配后从下拉选择" autocomplete="off" />
+        <input id="keyword" list="keywordOptions" placeholder="输入影片名称" aria-label="弹幕搜索关键字" autocomplete="off" />
         <datalist id="keywordOptions"></datalist>
-        <button id="searchBtn" class="primary btn-icon">
+        <button id="searchBtn" class="primary icon-btn" title="搜索" aria-label="搜索">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
             <circle cx="11" cy="11" r="6" /><path d="m16 16 4 4" />
-          </svg>搜索
+          </svg>
         </button>
-      </div>
-
-      <div class="actions">
-        <button class="primary btn-icon" id="autoMatchBtn">
+        <button class="btn-soft icon-btn" id="autoMatchBtn" title="自动匹配" aria-label="自动匹配">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 3v3M12 18v3M3 12h3M18 12h3M6 6l2 2M16 16l2 2M18 6l-2 2M8 16l-2 2" />
-          </svg>自动匹配
-        </button>
-        <button class="danger btn-icon" id="clearBtn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" />
-          </svg>清除弹幕
-        </button>
-        <button class="secondary btn-icon" id="exportAssBtn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
-          </svg>导出 ASS
-        </button>
-      </div>
-      <div class="actions">
-        <button class="secondary btn-icon" id="addCurrentSite">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-            <circle cx="12" cy="12" r="8" /><path d="M12 8v8M8 12h8" />
-          </svg>+ 当前网站
+          </svg>
         </button>
       </div>
 
       <div id="results"></div>
       <div id="message"></div>
-      <div class="tip">已开启自动匹配的站点：打开视频会自动匹配标题并弹出选择窗口，先选弹幕作品、再选目标集数后才会装填；未选完可随时取消。未匹配到时可点提示中的「手动选择」自行搜索，也可在下方手动装填。</div>
+      <div class="tip">自动匹配站点：打开视频会弹出选择窗口，选完作品与集数才装填；未匹配到可手动搜索，或在下方装填。</div>
     </section>
 
     <section id="panelSettings" role="tabpanel" aria-labelledby="tabSettings" hidden>
@@ -747,7 +1063,7 @@
           <label for="setApiBase">API 地址（含鉴权参数）</label>
           <input id="setApiBase" type="url" placeholder="https://api.example.com?token=..." spellcheck="false" />
         </div>
-        <div class="field">
+        <div class="field" style="display:none">
           <label for="setCacheTTL">缓存时长（毫秒）</label>
           <input id="setCacheTTL" type="number" min="0" step="1000" />
         </div>
