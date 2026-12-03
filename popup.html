@@ -984,6 +984,279 @@
       }
       @keyframes iconSpin { to { transform: rotate(360deg); } }
     </style>
+
+    <style>
+      /* ===== 毛玻璃皮肤覆盖层：深色 glassmorphism（仅换视觉，布局沿用上层规则） ===== */
+      :root {
+        --panel: rgba(255, 255, 255, 0.09);
+        --ink: #f2f7ea;
+        --muted: rgba(226, 238, 214, 0.62);
+        --line: rgba(255, 255, 255, 0.16);
+        --accent: #76b04a;
+        --accent-deep: #9cc86a;
+        --accent-soft: rgba(118, 176, 74, 0.20);
+        --gold: #e8ad35;
+        --gold-deep: #d79a20;
+        --danger: #e07a5f;
+        --stage: #10180d;
+        --stage-line: rgba(255, 255, 255, 0.12);
+        --stage-text: rgba(255, 255, 255, 0.6);
+      }
+
+      body {
+        color: var(--ink);
+        background:
+          radial-gradient(170px 130px at 10% 6%, rgba(118, 176, 74, 0.34), transparent 70%),
+          radial-gradient(190px 150px at 94% 16%, rgba(232, 173, 53, 0.26), transparent 70%),
+          radial-gradient(160px 140px at 14% 90%, rgba(154, 205, 100, 0.24), transparent 70%),
+          radial-gradient(180px 160px at 90% 94%, rgba(120, 150, 60, 0.26), transparent 70%),
+          linear-gradient(160deg, #162013 0%, #1d2a18 55%, #24301c 100%);
+      }
+
+      /* 头部磨砂条 */
+      header {
+        background: rgba(255, 255, 255, 0.07);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+        box-shadow: none;
+        -webkit-backdrop-filter: blur(18px);
+        backdrop-filter: blur(18px);
+      }
+      header h1 { color: #fff; }
+      .brand-mark {
+        background: linear-gradient(145deg, #86bd55, var(--accent-deep));
+        box-shadow: 0 2px 10px rgba(118, 176, 74, 0.4);
+      }
+
+      /* 页签切换 */
+      .tab { color: var(--muted); }
+      .tab:hover { color: #fff; }
+      .tab[aria-selected="true"] {
+        color: #fff;
+        background: linear-gradient(145deg, #86bd55, #4f7a2e);
+        border-color: transparent;
+        box-shadow: 0 2px 10px rgba(118, 176, 74, 0.35);
+      }
+
+      /* 磨砂卡片表面 */
+      .card, .status-card, .rule-card {
+        background: rgba(255, 255, 255, 0.09);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        -webkit-backdrop-filter: blur(18px);
+        backdrop-filter: blur(18px);
+        border-radius: 16px;
+        box-shadow: 0 8px 28px rgba(6, 10, 26, 0.35);
+      }
+      .result-item {
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 12px;
+        color: var(--ink);
+      }
+      .result-item:hover { background: rgba(118, 176, 74, 0.18); border-color: var(--accent); }
+      .tip, .rule-empty {
+        background: rgba(255, 255, 255, 0.07);
+        border: 1px dashed rgba(255, 255, 255, 0.18);
+        color: var(--muted);
+        border-radius: 12px;
+      }
+
+      /* 分隔线与次级文字 */
+      .row, .status-episode, .status-foot, .rule-form { border-top-color: rgba(255, 255, 255, 0.12); }
+      .row { border-bottom-color: rgba(255, 255, 255, 0.12); }
+      .status-label, .meta-progress, .meta-dot, .range-value, .section-head .hint { color: var(--muted); }
+      .status-episode-text { color: rgba(241, 247, 234, 0.85); }
+      .section-head { border-bottom-color: rgba(255, 255, 255, 0.12); }
+      .section-head h2 { color: #ecf3e2; }
+      .group-title { color: #cfe3b8; border-bottom-color: rgba(255, 255, 255, 0.12); }
+
+      /* 表单控件 */
+      input, textarea {
+        background: rgba(255, 255, 255, 0.10);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        color: var(--ink);
+        border-radius: 10px;
+      }
+      input::placeholder, textarea::placeholder { color: rgba(226, 238, 214, 0.4); }
+      input:focus, textarea:focus {
+        border-color: var(--accent);
+        background: rgba(255, 255, 255, 0.13);
+        box-shadow: 0 0 0 3px rgba(118, 176, 74, 0.22);
+      }
+      input[type="range"] { accent-color: var(--accent); }
+      input[type="color"] { background: transparent; border-color: rgba(255, 255, 255, 0.2); }
+      .rule-head input[type="checkbox"], .check input { accent-color: var(--accent); }
+
+      /* 按钮 */
+      button {
+        background: rgba(255, 255, 255, 0.10);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        color: var(--ink);
+      }
+      button:hover { background: rgba(255, 255, 255, 0.16); }
+      button.primary {
+        background: linear-gradient(145deg, #86bd55, #4f7a2e);
+        border-color: transparent;
+        color: #fff;
+        box-shadow: 0 3px 12px rgba(118, 176, 74, 0.4);
+      }
+      button.primary:hover { background: linear-gradient(145deg, #93c86a, #5c8a36); }
+      button.secondary { background: rgba(255, 255, 255, 0.10); color: var(--ink); }
+      button.danger { background: rgba(255, 107, 112, 0.16); color: #ff9ba0; border-color: rgba(255, 107, 112, 0.35); }
+      button.danger:hover { background: rgba(255, 107, 112, 0.24); }
+      button.link { background: none; border: 0; color: var(--accent); }
+      button.link.danger { color: #ff8a8f; }
+      .btn-soft {
+        background: rgba(255, 255, 255, 0.12);
+        border-color: rgba(255, 255, 255, 0.18);
+        color: #e7f2d8;
+      }
+      .btn-soft:hover { background: rgba(118, 176, 74, 0.22); border-color: var(--accent); }
+      .icon-btn--ghost { background: rgba(255, 255, 255, 0.10); border-color: rgba(255, 255, 255, 0.16); color: var(--muted); }
+      .icon-btn--ghost:hover { color: #fff; background: rgba(255, 255, 255, 0.16); }
+
+      /* 状态标签 */
+      .tag { background: rgba(255, 255, 255, 0.10); border-color: rgba(255, 255, 255, 0.18); color: var(--muted); }
+      .tag.ok { background: rgba(22, 163, 74, 0.20); border-color: rgba(74, 222, 128, 0.40); color: #86efac; }
+      .tag.no { background: rgba(229, 72, 77, 0.20); border-color: rgba(252, 129, 129, 0.40); color: #fca5a5; }
+
+      /* 通知条 */
+      #message {
+        background: rgba(118, 176, 74, 0.16);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-left: 3px solid var(--accent);
+        color: #e7f2d8;
+      }
+      #message::before { background: var(--accent); color: #fff; }
+      #message.loading { background: rgba(245, 158, 11, 0.16); border-color: rgba(245, 158, 11, 0.30); border-left-color: var(--gold); color: #fcd34d; }
+      #message.loading::before { border-color: #f0d9a8; border-top-color: var(--gold-deep); }
+      #message.success { background: rgba(22, 163, 74, 0.16); border-color: rgba(74, 222, 128, 0.30); border-left-color: #16a34a; color: #86efac; }
+      #message.success::before { background: #16a34a; }
+      #message.error { background: rgba(229, 72, 77, 0.16); border-color: rgba(252, 129, 129, 0.30); border-left-color: #e5484d; color: #fca5a5; }
+      #message.error::before { background: #e5484d; }
+
+      /* 实时预览舞台 */
+      .preview-stage { background: var(--stage); border: 1px solid var(--stage-line); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4); }
+      .preview-track { background: linear-gradient(180deg, #1a2130, #10141d); border-color: var(--stage-line); }
+
+      /* 开关 */
+      .switch { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.16); color: var(--ink); }
+      .switch:hover { background: rgba(255, 255, 255, 0.14); }
+      .switch__track { background: rgba(255, 255, 255, 0.22); }
+      .switch__dot { background: #fff; }
+      .switch input:checked + .switch__track { background: linear-gradient(145deg, #86bd55, #4f7a2e); }
+      .switch--header { background: transparent; border: 0; }
+      .switch--header:hover { background: transparent; }
+
+      /* 头部图标按钮 */
+      .header-icon { background: rgba(255, 255, 255, 0.10); border-color: rgba(255, 255, 255, 0.16); color: var(--muted); }
+      .header-icon:hover { color: #fff; border-color: var(--accent); background: var(--accent-soft); }
+
+      /* 装填步骤指示 */
+      .flow__step + .flow__step::before { background: rgba(255, 255, 255, 0.20); }
+      .flow__dot { border-color: rgba(255, 255, 255, 0.50); background: rgba(255, 255, 255, 0.10); }
+      .flow__label { color: var(--muted); }
+      .flow__step--active .flow__dot { background: var(--accent); border-color: var(--accent); }
+      .flow__step--active .flow__label { color: #fff; }
+      .flow__step--done .flow__dot { background: var(--accent); border-color: var(--accent); }
+      .flow__step--done .flow__label { color: #fff; }
+      .flow[data-stage="loaded"] .flow__detail { color: #86efac; }
+
+      /* 保存状态 */
+      #configStatus { color: var(--muted); }
+      #configStatus.ok { color: #86efac; }
+      #configStatus.ok::before { color: #16a34a; }
+      #configStatus.err { color: #fca5a5; }
+      #configStatus.err::before { color: #e5484d; }
+
+      /* 弹幕条数链接 */
+      .meta-link b { color: #c6e3a0; text-decoration-color: rgba(198, 227, 160, 0.5); }
+      .meta-link:hover b { color: var(--accent); }
+      .meta-link:disabled b { color: var(--ink); }
+
+      /* 滚动条 */
+      #panelDanmu::-webkit-scrollbar-thumb,
+      #panelSettings::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.22); }
+      #panelDanmu::-webkit-scrollbar-thumb:hover,
+      #panelSettings::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.34); }
+
+      /* 顶栏：品牌居左、开关水平居中、右侧上下文图标 */
+      header { position: relative; align-items: center; min-height: 44px; }
+      .brand { order: 0; align-self: center; }
+      .switch--header {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        margin: 0;
+      }
+      .header-actions {
+        order: 2;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-left: auto;
+      }
+      .header-icon {
+        flex: none;
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: 9px;
+        background: rgba(255, 255, 255, 0.10);
+        color: var(--muted);
+        cursor: pointer;
+        transition: color .15s, border-color .15s, background .15s;
+      }
+      .header-icon svg { width: 15px; height: 15px; }
+      .header-icon:hover { color: #fff; border-color: var(--accent); background: var(--accent-soft); }
+
+      /* ===== 弹幕页：空态 / 结果态切换 ===== */
+      .btn-label { display: none; }
+
+      #panelDanmu .status-card,
+      #panelDanmu .search,
+      #panelDanmu #results,
+      #panelDanmu .tip {
+        transition: opacity .28s ease, transform .28s ease, max-height .28s ease,
+          margin .28s ease, padding .28s ease, border-width .28s ease;
+      }
+      #panelDanmu .status-card { max-height: 220px; }
+
+      /* 空态：未获取弹幕 */
+      #panelDanmu.is-empty { justify-content: center; }
+      #panelDanmu.is-empty .status-card {
+        opacity: 0;
+        transform: translateY(-10px);
+        max-height: 0;
+        margin: 0;
+        padding-top: 0;
+        padding-bottom: 0;
+        border-width: 0;
+        overflow: hidden;
+        pointer-events: none;
+      }
+      #panelDanmu.is-empty #results { display: none; }
+      #panelDanmu.is-empty .search {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+      }
+      #panelDanmu.is-empty .search input { width: 100%; }
+      #panelDanmu.is-empty .search button {
+        flex: 0 0 auto;
+        width: 100%;
+        height: 42px;
+        justify-content: center;
+        gap: 8px;
+        border-radius: 12px;
+      }
+      #panelDanmu.is-empty .btn-label { display: inline-flex; align-items: center; }
+      #panelDanmu.is-empty .tip { margin-top: 14px; }
+    </style>
   </head>
   <body>
     <header>
@@ -999,18 +1272,27 @@
         <input type="checkbox" id="danmuToggle" checked />
         <span class="switch__track"><i class="switch__dot"></i></span>
       </label>
-      <div class="tabs" role="tablist" aria-label="幕伴功能">
-        <button class="tab" id="tabDanmu" role="tab" aria-selected="true" aria-controls="panelDanmu">弹幕</button>
-        <button class="tab" id="tabSettings" role="tab" aria-selected="false" aria-controls="panelSettings">设置</button>
+      <div class="header-actions" role="group" aria-label="头部操作">
+        <button class="header-icon" id="openSettings" title="设置" aria-label="打开设置">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          </svg>
+        </button>
+        <button class="header-icon" id="addCurrentSite" title="新增规则" aria-label="新增当前网站规则">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+        </button>
+        <button class="header-icon" id="backToDanmu" title="返回弹幕" aria-label="返回弹幕" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M19 12H5M12 19l-7-7 7-7" />
+          </svg>
+        </button>
       </div>
-      <button class="header-add" id="addCurrentSite" title="添加当前网站到清单" aria-label="添加当前网站到清单">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-          <path d="M12 5v14M5 12h14" />
-        </svg>
-      </button>
     </header>
 
-    <section id="panelDanmu" role="tabpanel" aria-labelledby="tabDanmu">
+    <section id="panelDanmu" role="tabpanel">
       <div class="card status-card">
         <div class="status-top">
           <span class="status-title" id="title">-</span>
@@ -1035,11 +1317,13 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
             <circle cx="11" cy="11" r="6" /><path d="m16 16 4 4" />
           </svg>
+          <span class="btn-label">搜索</span>
         </button>
         <button class="btn-soft icon-btn" id="autoMatchBtn" title="自动匹配" aria-label="自动匹配">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 3v3M12 18v3M3 12h3M18 12h3M6 6l2 2M16 16l2 2M18 6l-2 2M8 16l-2 2" />
           </svg>
+          <span class="btn-label">自动匹配</span>
         </button>
       </div>
 
@@ -1048,7 +1332,7 @@
       <div class="tip">自动匹配站点：打开视频会弹出选择窗口，选完作品与集数才装填；未匹配到可手动搜索，或在下方装填。</div>
     </section>
 
-    <section id="panelSettings" role="tabpanel" aria-labelledby="tabSettings" hidden>
+    <section id="panelSettings" role="tabpanel" hidden>
       <div class="preview-stage" aria-label="弹幕样式实时预览">
         <div class="preview-head"><span>实时预览</span><span>修改下方选项即时更新</span></div>
         <div class="preview-track" id="previewTrack">

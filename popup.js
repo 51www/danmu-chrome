@@ -4,6 +4,7 @@ let popupConfig = null;
 let editingRuleIndex = -1;
 let saveTimer = null;
 let actionBusy = false;
+let statePollTimer = null;
 
 const $ = (id) => document.getElementById(id);
 
@@ -51,7 +52,7 @@ async function autoResolveAndLoad(parsed) {
   if (!res || !res.ok || !(res.comments || []).length) {
     throw new Error((res && res.reason) || "未能按该集装填弹幕");
   }
-  await chrome.tabs.sendMessage(tabId, {
+  await sendToAllFrames({
     type: "CONTENT_LOAD_DANMU",
     comments: res.comments,
     episode: res.episode,
@@ -122,6 +123,15 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     if (msg.type === "DANMU_WIZARD_STATE") {
       if (state && msg.url !== state.url) return;
+      if (typeof msg.loaded === "number" && msg.loaded > 0) {
+        $("count").textContent = String(msg.loaded);
+        if (msg.episode) $("episode").textContent = msg.episode;
+        const pushedTitle = msg.anime || msg.keyword || "";
+        if (pushedTitle) $("title").textContent = pushedTitle;
+        const keyword = $("keyword").value.trim();
+        if (!keyword) $("keyword").value = pushedTitle;
+        syncPanelState();
+      }
       refreshState();
     }
   });
@@ -132,21 +142,43 @@ document.addEventListener("DOMContentLoaded", async () => {
       saveTimer = 0;
       commitNow();
     }
+    if (statePollTimer) {
+      clearInterval(statePollTimer);
+      statePollTimer = null;
+    }
   });
 
   await Promise.all([refreshState(), loadConfig(), loadDanmuToggle()]);
+  statePollTimer = setInterval(syncLoadedState, 1600);
 });
 
 async function refreshState() {
   setMessage("");
   try {
-    const res = await chrome.tabs.sendMessage(tabId, { type: "CONTENT_GET_STATE" });
-    if (!res || !res.ok) throw new Error("内容脚本无响应");
+    const resps = (await sendToAllFrames({ type: "CONTENT_GET_STATE" })).filter(
+      (r) => r && r.ok
+    );
+    if (!resps.length) throw new Error("内容脚本无响应");
+    // 播放器可能位于 iframe：合并各帧状态，取装填条数最多的那一帧作为主状态
+    let res = resps[0];
+    for (const r of resps) {
+      if ((r.loaded || 0) > (res.loaded || 0)) res = r;
+    }
+    const firstOf = (key) => resps.map((r) => r[key]).find(Boolean) || "";
+    res.title = res.title || firstOf("title");
+    res.matchedKeyword = res.matchedKeyword || firstOf("matchedKeyword");
+    res.lastResolvedAnime = res.lastResolvedAnime || firstOf("lastResolvedAnime");
+    res.episode = res.episode || firstOf("episode");
+    res.rule = res.rule || firstOf("rule");
+    res.autoMatched = res.autoMatched || resps.some((r) => r.autoMatched);
     state = res;
     if (typeof res.enabled === "boolean") $("danmuToggle").checked = res.enabled;
     $("exportLink").disabled = !(res.loaded > 0);
     setTag($("ruleName"), res.rule || "未命中清单", !!res.rule);
-    $("title").textContent = res.title || "-";
+    const manualKeyword = ($("keyword").value || "").trim();
+    const displayTitle =
+      res.matchedKeyword || res.lastResolvedAnime || manualKeyword || "-";
+    $("title").textContent = displayTitle;
     $("episode").textContent = res.episode || "-";
     const ws = formatWizardState(res);
     $("wizardState").textContent = ws === "-" ? "" : ws;
@@ -157,6 +189,7 @@ async function refreshState() {
     } else if ($("flow") && $("flow").dataset.stage === "loaded") {
       setFlowStage("idle", "等待匹配");
     }
+    syncPanelState();
     const { config } = await chrome.runtime.sendMessage({ type: "GET_CONFIG" });
     const rule = (config.rules || []).find((r) => r.name === res.rule);
     const keyword = res.matchedKeyword || (res.matchState === "done" ? res.title : "");
@@ -172,6 +205,7 @@ async function refreshState() {
     $("wizardState").textContent = "";
     $("count").textContent = "0";
     setMessage("当前网址不在清单中，仍可手动搜索；加载弹幕时会向当前页注入弹幕层。", "error");
+    syncPanelState();
   }
 }
 
@@ -370,6 +404,20 @@ async function requireContentScript() {
   return false;
 }
 
+/* 向标签页内所有帧（含播放器 iframe）广播一条消息，返回各帧响应 */
+async function sendToAllFrames(message) {
+  let frames = [];
+  try {
+    frames = (await chrome.webNavigation.getAllFrames({ tabId })) || [];
+  } catch (e) {}
+  if (!frames.length) frames = [{ frameId: 0 }];
+  return Promise.all(
+    frames.map((frame) =>
+      chrome.tabs.sendMessage(tabId, message, { frameId: frame.frameId }).catch(() => null)
+    )
+  );
+}
+
 async function loadComments(episode) {
   setMessage("正在准备弹幕层…", "loading");
   setFlowStage("collect", "正在准备弹幕层…");
@@ -384,12 +432,13 @@ async function loadComments(episode) {
     const res = await chrome.runtime.sendMessage({ type: "API_GET_COMMENTS", ...target });
     if (!res || !res.ok) throw new Error(res?.error || "获取弹幕失败");
     const episodeLabel = episode.episodeTitle || episode.title || "";
-    const send = await chrome.tabs.sendMessage(tabId, {
+    const sends = await sendToAllFrames({
       type: "CONTENT_LOAD_DANMU",
       comments: res.comments,
       episode: episodeLabel,
       anime: episode.animeTitle || ""
     });
+    const send = sends.find((r) => r && r.ok) || null;
     if (!send || !send.ok) throw new Error("弹幕层未就绪，请重试");
     setMessage("", "");
     setFlowStage("loaded", `已装填 · ${episodeLabel}`);
@@ -397,6 +446,10 @@ async function loadComments(episode) {
     state.loaded = res.comments.length;
     $("count").textContent = String(res.comments.length);
     $("episode").textContent = episodeLabel || "-";
+    const manualKeyword = ($("keyword").value || "").trim();
+    const resolvedTitle = episode.animeTitle || manualKeyword || "";
+    if (resolvedTitle) $("title").textContent = resolvedTitle;
+    syncPanelState();
   } catch (e) {
     setMessage(e.message || String(e), "error");
     setFlowStage("idle", "弹幕加载失败，请重试");
@@ -406,7 +459,7 @@ async function loadComments(episode) {
 async function clearDanmu() {
   if (!(await requireContentScript())) return;
   try {
-    await chrome.tabs.sendMessage(tabId, { type: "CONTENT_CLEAR_DANMU" });
+    await sendToAllFrames({ type: "CONTENT_CLEAR_DANMU" });
     $("count").textContent = "0";
     $("episode").textContent = "-";
     setFlowStage("idle", "已清空");
@@ -426,7 +479,7 @@ async function setDanmuEnabled() {
     return;
   }
   try {
-    await chrome.tabs.sendMessage(tabId, { type: "CONTENT_SET_ENABLED", enabled });
+    await sendToAllFrames({ type: "CONTENT_SET_ENABLED", enabled });
     await refreshState();
     setMessage(enabled ? "弹幕已开启" : "弹幕已关闭", enabled ? "success" : "");
   } catch (e) {
@@ -451,7 +504,10 @@ async function exportAss() {
 
   let res;
   try {
-    res = await chrome.tabs.sendMessage(tabId, { type: "CONTENT_EXPORT_DANMU" });
+    const resps = (await sendToAllFrames({ type: "CONTENT_EXPORT_DANMU" })).filter(
+      (r) => r && r.ok
+    );
+    res = resps.find((r) => (r.comments || []).length) || resps[0] || null;
   } catch (e) {
     res = null;
   }
@@ -552,10 +608,12 @@ function renderGroup(title, items, getText, onClick) {
     btn.addEventListener("click", () => onClick(item));
     box.appendChild(btn);
   }
+  syncPanelState();
 }
 
 function clearResults() {
   $("results").innerHTML = "";
+  syncPanelState();
 }
 
 function setMessage(text, type = "") {
@@ -564,9 +622,38 @@ function setMessage(text, type = "") {
   el.className = type;
 }
 
+/* 空态 / 结果态：未装填弹幕且无可选结果时进入空态 */
+function syncPanelState() {
+  const panel = $("panelDanmu");
+  if (!panel) return;
+  const loaded = Number($("count").textContent) || 0;
+  const hasResults = $("results").children.length > 0;
+  panel.classList.toggle("is-empty", loaded === 0 && !hasResults);
+}
+
+/* 轻量轮询：只在内容帧已装填弹幕时回填卡片，不覆盖当前提示与流程状态 */
+async function syncLoadedState() {
+  try {
+    const resps = (await sendToAllFrames({ type: "CONTENT_GET_STATE" })).filter(
+      (r) => r && r.ok
+    );
+    if (!resps.length) return;
+    let res = resps[0];
+    for (const r of resps) {
+      if ((r.loaded || 0) > (res.loaded || 0)) res = r;
+    }
+    if (!(res.loaded > 0)) return;
+    $("count").textContent = String(res.loaded);
+    if (res.episode) $("episode").textContent = res.episode;
+    const title = res.matchedKeyword || res.lastResolvedAnime || "";
+    if (title) $("title").textContent = title;
+    syncPanelState();
+  } catch (e) {}
+}
+
 function bindSettings() {
-  $("tabDanmu").addEventListener("click", () => switchTab("danmu"));
-  $("tabSettings").addEventListener("click", () => switchTab("settings"));
+  $("openSettings").addEventListener("click", () => switchTab("settings"));
+  $("backToDanmu").addEventListener("click", () => switchTab("danmu"));
 
   for (const id of ["setCacheTTL", "setFontSize", "setSpeed", "setMaxLines", "setMaxCount"]) {
     $(id).addEventListener("input", () => {
@@ -601,10 +688,11 @@ function bindSettings() {
 
 function switchTab(name) {
   const settings = name === "settings";
-  $("tabDanmu").setAttribute("aria-selected", String(!settings));
-  $("tabSettings").setAttribute("aria-selected", String(settings));
   $("panelDanmu").hidden = settings;
   $("panelSettings").hidden = !settings;
+  $("openSettings").hidden = settings;
+  $("addCurrentSite").hidden = settings;
+  $("backToDanmu").hidden = !settings;
   if (settings) {
     renderRuleList();
     updatePreview();

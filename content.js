@@ -125,13 +125,14 @@
           ok: true,
           title: getTitle(),
           matchedKeyword,
+          lastResolvedAnime,
           matchState,
           wizardStep: wizard.step,
           wizardStatus: wizard.status,
           wizardBusy: wizard.busy,
           wizardError: wizard.error,
           hasVideo: !!video,
-          rule: rule.name,
+          rule: rule ? rule.name : "",
           loaded: comments.length,
           enabled: danmuEnabled,
           episode: currentEpisode,
@@ -168,6 +169,7 @@
           matchedKeyword = msg.anime;
           lastResolvedAnime = msg.anime;
         }
+        notifyWizardState();
         sendResponse({ ok: true, count: comments.length });
       } else if (msg.type === "CONTENT_CLEAR_DANMU") {
         clearDanmu();
@@ -180,7 +182,7 @@
           ok: true,
           comments: comments.slice().sort((a, b) => a.time - b.time),
           episode: currentEpisode,
-          title: getTitle(),
+          title: matchedKeyword || lastResolvedAnime || getTitle(),
           url: location.href
         });
       } else if (msg.type === "CONTENT_SET_STYLE") {
@@ -454,6 +456,10 @@
           busy: wizard.busy,
           error: wizard.error,
           loaded: comments.length,
+          keyword: matchedKeyword,
+          anime: lastResolvedAnime || matchedKeyword,
+          episode: currentEpisode,
+          autoMatched,
           url: location.href
         })
         .catch(() => {});
@@ -2391,6 +2397,7 @@
     try {
       if (overlay.matches(":popover-open")) overlay.hidePopover();
     } catch (e) {}
+    if (!danmuEnabled) return;
     try {
       if (!overlay.matches(":popover-open")) overlay.showPopover();
     } catch (e) {}
@@ -2403,6 +2410,7 @@
       overlayHomeParent = overlayHomeParent || document.body || document.documentElement;
       applyStyle();
       overlay.style.display = danmuEnabled ? "" : "none";
+      overlay.style.visibility = danmuEnabled ? "visible" : "hidden";
     }
     if (!overlayHomeParent || !overlayHomeParent.isConnected) {
       overlayHomeParent = document.body || document.documentElement;
@@ -2574,9 +2582,13 @@
     if (!danmuEnabled) {
       clearActive();
       overlay.style.display = "none";
+      overlay.style.visibility = "hidden";
+      try { if (overlay.matches(":popover-open")) overlay.hidePopover(); } catch (e) {}
       return;
     }
     overlay.style.display = "";
+    overlay.style.visibility = "visible";
+    refreshPopover();
     const t = video ? video.currentTime || 0 : 0;
     lastTime = t;
     emitted = lowerBound(comments, t);
@@ -2612,8 +2624,12 @@
     if (!video || !overlay) return;
     updateOverlayRect();
     updateMatchBtnRect();
-    if (overlay.style.display !== (danmuEnabled ? "" : "none")) {
-      overlay.style.display = danmuEnabled ? "" : "none";
+    const wantDisplay = danmuEnabled ? "" : "none";
+    const wantVisibility = danmuEnabled ? "visible" : "hidden";
+    if (overlay.style.display !== wantDisplay) overlay.style.display = wantDisplay;
+    if (overlay.style.visibility !== wantVisibility) overlay.style.visibility = wantVisibility;
+    if (!danmuEnabled) {
+      try { if (overlay.matches(":popover-open")) overlay.hidePopover(); } catch (e) {}
     }
     const fsEl = document.fullscreenElement || null;
     if (fsEl !== lastFullscreenEl) mountOverlay();
