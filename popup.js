@@ -56,7 +56,9 @@ async function autoResolveAndLoad(parsed) {
     type: "CONTENT_LOAD_DANMU",
     comments: res.comments,
     episode: res.episode,
-    anime: res.anime || parsed.name
+    anime: res.anime || parsed.name,
+    animeId: res.animeId || "",
+    episodeId: res.episodeId || ""
   });
   clearResults();
   $("episode").textContent = res.episode || "-";
@@ -436,7 +438,9 @@ async function loadComments(episode) {
       type: "CONTENT_LOAD_DANMU",
       comments: res.comments,
       episode: episodeLabel,
-      anime: episode.animeTitle || ""
+      anime: episode.animeTitle || "",
+      animeId: episode.animeId != null ? String(episode.animeId) : "",
+      episodeId: target.id != null ? String(target.id) : ""
     });
     const send = sends.find((r) => r && r.ok) || null;
     if (!send || !send.ok) throw new Error("弹幕层未就绪，请重试");
@@ -655,29 +659,7 @@ function bindSettings() {
   $("openSettings").addEventListener("click", () => switchTab("settings"));
   $("backToDanmu").addEventListener("click", () => switchTab("danmu"));
 
-  for (const id of ["setCacheTTL", "setFontSize", "setSpeed", "setMaxLines", "setMaxCount"]) {
-    $(id).addEventListener("input", () => {
-      updatePreview();
-      scheduleSave();
-    });
-  }
-  $("setOpacity").addEventListener("input", () => {
-    $("opacityValue").textContent = $("setOpacity").value;
-    updatePreview();
-    scheduleSave();
-  });
-  $("setRegion").addEventListener("input", () => {
-    $("regionValue").textContent = `${Math.round(Number($("setRegion").value) * 100)}%`;
-    updatePreview();
-    scheduleSave();
-  });
-  $("setColor").addEventListener("input", () => {
-    $("setColorText").value = $("setColor").value;
-    updatePreview();
-    scheduleSave();
-  });
-  $("setColorText").addEventListener("input", updatePreview);
-  $("setColorText").addEventListener("change", commitNow);
+  $("setCacheTTL").addEventListener("input", scheduleSave);
   $("setApiBase").addEventListener("change", commitNow);
 
   $("addRuleInline").addEventListener("click", () => openRuleEditor(-1));
@@ -695,7 +677,6 @@ function switchTab(name) {
   $("backToDanmu").hidden = !settings;
   if (settings) {
     renderRuleList();
-    updatePreview();
   }
 }
 
@@ -714,60 +695,24 @@ async function loadConfig() {
 
 function fillConfigFields() {
   const c = popupConfig || {};
-  const s = c.style || {};
   $("setApiBase").value = c.apiBase || "";
   $("setCacheTTL").value = c.cacheTTL ?? 300000;
-  $("setFontSize").value = s.fontSize ?? 25;
-  const color = normalizeColor(s.color) || "#ffffff";
-  $("setColor").value = color;
-  $("setColorText").value = s.color || "#ffffff";
-  $("setOpacity").value = s.opacity ?? 0.9;
-  $("opacityValue").textContent = String(s.opacity ?? 0.9);
-  $("setRegion").value = s.region ?? 1;
-  $("regionValue").textContent = `${Math.round(Number(s.region ?? 1) * 100)}%`;
-  $("setSpeed").value = s.speed ?? 8;
-  $("setMaxLines").value = s.maxLines ?? 8;
-  $("setMaxCount").value = s.maxCount ?? 30;
-  updatePreview();
-}
-
-function updatePreview() {
-  const track = $("previewTrack");
-  track.style.setProperty("--pv-size", `${clamp(Number($("setFontSize").value), 12, 60)}px`);
-  track.style.setProperty("--pv-color", normalizeColor($("setColorText").value.trim()) || "#ffffff");
-  track.style.setProperty("--pv-opacity", String(clamp(Number($("setOpacity").value), 0.1, 1)));
-  track.style.setProperty("--pv-speed", `${clamp(Number($("setSpeed").value), 3, 30)}s`);
 }
 
 function clamp(value, min, max) {
   return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : min;
 }
 
-function normalizeColor(value) {
-  const s = String(value || "").trim().toLowerCase();
-  if (/^#[0-9a-f]{6}$/.test(s)) return s;
-  if (/^#[0-9a-f]{3}$/.test(s)) return `#${s[1]}${s[1]}${s[2]}${s[2]}${s[3]}${s[3]}`;
-  return null;
-}
-
+/* 弹幕样式与片头片尾都在视频页控制条里维护，这里不提交这两块，
+   由 background 沿用存储中的值，避免弹窗用旧快照覆盖页面上的修改。 */
 function collectConfig() {
   const c = popupConfig || {};
-  const s = c.style || {};
+  const { style, skip, ...rest } = c;
   return {
-    ...c,
+    ...rest,
     apiBase: $("setApiBase").value.trim().replace(/\/+$/, ""),
     cacheTTL: clamp(Number($("setCacheTTL").value), 0, 86400000),
-    rules: (c.rules || []).map((r) => ({ ...r })),
-    style: {
-      ...s,
-      fontSize: clamp(Number($("setFontSize").value), 12, 60),
-      color: normalizeColor($("setColorText").value.trim()) || "#ffffff",
-      opacity: clamp(Number($("setOpacity").value), 0.1, 1),
-      region: clamp(Number($("setRegion").value), 0.15, 1),
-      speed: clamp(Number($("setSpeed").value), 3, 30),
-      maxLines: clamp(Number($("setMaxLines").value), 1, 30),
-      maxCount: clamp(Number($("setMaxCount").value), 1, 400)
-    }
+    rules: (c.rules || []).map((r) => ({ ...r }))
   };
 }
 

@@ -27,6 +27,12 @@ const DEFAULT_CONFIG = {
     region: 1,
     maxCount: 30
   },
+  skip: {
+    enabled: true,
+    intro: 90,
+    outro: 90,
+    auto: true
+  },
   cacheTTL: 300000
 };
 
@@ -38,6 +44,7 @@ chrome.runtime.onInstalled.addListener(async () => {
   await migrateApiConfig();
   await ensureDefaultRule();
   await migrateMaxLines();
+  await migrateSkipConfig();
   safeSync();
 });
 
@@ -45,6 +52,7 @@ chrome.runtime.onStartup.addListener(async () => {
   await migrateApiConfig();
   await ensureDefaultRule();
   await migrateMaxLines();
+  await migrateSkipConfig();
   safeSync();
 });
 
@@ -93,6 +101,25 @@ async function migrateMaxLines() {
   }
 }
 
+async function migrateSkipConfig() {
+  const { config } = await chrome.storage.sync.get({ config: DEFAULT_CONFIG });
+  if (!config) return;
+  if (config.skip && typeof config.skip === "object") return;
+  config.skip = { ...DEFAULT_CONFIG.skip };
+  await chrome.storage.sync.set({ config });
+}
+
+function withDefaults(config) {
+  const src = config || {};
+  return {
+    ...DEFAULT_CONFIG,
+    ...src,
+    style: { ...DEFAULT_CONFIG.style, ...(src.style || {}) },
+    skip: { ...DEFAULT_CONFIG.skip, ...(src.skip || {}) },
+    rules: Array.isArray(src.rules) ? src.rules : JSON.parse(JSON.stringify(DEFAULT_CONFIG.rules))
+  };
+}
+
 function safeSync() {
   syncContentScripts().catch((e) => console.warn("[danmu] 内容脚本同步失败", e));
 }
@@ -108,25 +135,34 @@ async function handleMessage(msg, sender) {
   switch (msg.type) {
     case "GET_CONFIG": {
       const { config } = await chrome.storage.sync.get({ config: DEFAULT_CONFIG });
-      if (!config || !Array.isArray(config.rules)) {
-        return {
-          ok: true,
-          config: {
-            ...DEFAULT_CONFIG,
-            ...(config || {}),
-            rules: JSON.parse(JSON.stringify(DEFAULT_CONFIG.rules))
-          }
-        };
-      }
-      return { ok: true, config };
+      return { ok: true, config: withDefaults(config) };
     }
     case "SAVE_CONFIG": {
       if (!msg.config || !Array.isArray(msg.config.rules)) throw new Error("配置格式不正确");
-      await chrome.storage.sync.set({ config: msg.config });
+      // 样式与片头片尾只在视频页控制条里修改，弹窗保存时始终沿用存储值，
+      // 否则弹窗打开期间的旧快照会把页面上的即时调整覆盖掉
+      const { config: stored } = await chrome.storage.sync.get({ config: DEFAULT_CONFIG });
+      const config = withDefaults({
+        ...msg.config,
+        style: (stored && stored.style) || DEFAULT_CONFIG.style,
+        skip: (stored && stored.skip) || DEFAULT_CONFIG.skip
+      });
+      await chrome.storage.sync.set({ config });
       cache.clear();
       await syncContentScripts();
-      await broadcastConfig(msg.config);
-      return { ok: true };
+      await broadcastConfig(config);
+      return { ok: true, config };
+    }
+    case "SAVE_STYLE": {
+      if (!msg.style || typeof msg.style !== "object") throw new Error("样式格式不正确");
+      const { config: stored } = await chrome.storage.sync.get({ config: DEFAULT_CONFIG });
+      const config = withDefaults({
+        ...(stored || {}),
+        style: { ...((stored && stored.style) || {}), ...msg.style }
+      });
+      await chrome.storage.sync.set({ config });
+      await broadcastConfig(config);
+      return { ok: true, style: config.style };
     }
     case "RESET_CONFIG": {
       await chrome.storage.sync.set({ config: DEFAULT_CONFIG });
@@ -372,11 +408,16 @@ async function resolveByTitle(title, episodeHint) {
   const target = commentTarget(episode);
   if (!target.id && !target.url) return { ok: false, reason: "no-comment-target" };
   const comments = await getComments(target);
+  const episodeLabel = episode.episodeTitle || episode.title || episode.name || "";
   return {
     ok: true,
     comments,
     anime: animeName,
-    episode: episode.episodeTitle || episode.title || episode.name || "",
+    // 稳定身份：animeId 跨站点一致，episodeId 用于按集记住片头片尾
+    animeId: anime.animeId != null ? String(anime.animeId) : "",
+    episode: episodeLabel,
+    episodeId: target.id != null ? String(target.id) : "",
+    episodeNo: extractEpisodeNo(episodeLabel, true),
     count: comments.length,
     episodeFromHint
   };
@@ -512,6 +553,7 @@ async function broadcastConfig(config) {
   }
   const messages = [
     { type: "CONTENT_SET_STYLE", style: config.style || {} },
+    { type: "CONTENT_SET_SKIP", skip: config.skip || {} },
     { type: "CONTENT_SET_RULES", rules: config.rules || [] }
   ];
   await Promise.all(
