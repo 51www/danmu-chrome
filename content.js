@@ -86,6 +86,12 @@
   let barPos = { rx: 0.9, ry: 0.78 };
   let styleSaveTimer = 0;
 
+  // 帧归属：视频在同源子 iframe 里时，由该子帧自己渲染弹幕与控制条，
+  // 避免父帧与 iframe 帧各挂一套（页面上出现两个悬浮球、弹幕重影）
+  let frameDelegated = false;
+  let borrowedDoc = null;
+  let delegateTimer = 0;
+
   // 换集监测：记录已装填弹幕时的“地址+视频源”签名，变化即视为换集并自动重新装填
   let observedSignature = "";
   let loadedSignature = "";
@@ -757,6 +763,7 @@
       if (e.pointerType && e.pointerType !== "mouse") showBarAt(e);
     }, { passive: true, capture: true });
     document.addEventListener("fullscreenchange", () => {
+      if (frameDelegated) return;
       mountOverlay();
       mountBar();
       mountMatchBtn();
@@ -1599,6 +1606,76 @@
   }
 
   function onVideoReady() {
+    if (frameDelegated) return;
+    // 视频位于同源子 iframe：优先让子帧渲染，本帧不再叠第二份 UI
+    const doc = video && video.ownerDocument;
+    if (doc && doc !== document) {
+      borrowedDoc = doc;
+      if (childOwnsUI(doc)) {
+        yieldToChildFrame();
+        return;
+      }
+      // 子帧可能还在注入，稍等再判断；仍没有才由本帧兜底
+      clearTimeout(delegateTimer);
+      delegateTimer = setTimeout(() => {
+        if (!borrowedDoc || childOwnsUI(borrowedDoc)) {
+          yieldToChildFrame();
+          return;
+        }
+        startFrameUI();
+        watchChildTakeover();
+      }, 1200);
+      return;
+    }
+    startFrameUI();
+  }
+
+  /* 子帧是否已经跑起幕伴（注入样式是 content.js 初始化阶段最早的副作用） */
+  function childOwnsUI(doc) {
+    try {
+      return !!(doc.getElementById(STYLE_ID) || doc.getElementById(OVERLAY_ID) || doc.getElementById(BAR_ID));
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function yieldToChildFrame() {
+    frameDelegated = true;
+    clearTimeout(delegateTimer);
+    console.info("[danmu] 视频在同源 iframe 内，交给子帧渲染，本帧跳过");
+  }
+
+  /* 兜底挂载后仍要盯着：子帧稍后接管就撤回本帧这份，避免又变成两份 */
+  function watchChildTakeover() {
+    const timer = setInterval(() => {
+      if (!borrowedDoc || !borrowedDoc.defaultView) {
+        clearInterval(timer);
+        return;
+      }
+      if (!childOwnsUI(borrowedDoc)) return;
+      clearInterval(timer);
+      removeBorrowedUI();
+      yieldToChildFrame();
+    }, 600);
+    setTimeout(() => clearInterval(timer), 12000);
+  }
+
+  function removeBorrowedUI() {
+    try {
+      if (overlay) overlay.remove();
+    } catch (e) {}
+    try {
+      if (bar) bar.remove();
+    } catch (e) {}
+    overlay = null;
+    bar = null;
+    barPanel = null;
+    clearTimeout(kickTimer);
+    frameScheduled = false;
+    clearActive();
+  }
+
+  function startFrameUI() {
     if (videoReady) clearDanmu();
     videoReady = true;
     console.info("[danmu] 视频已就绪", {
@@ -2177,6 +2254,7 @@
   }
 
   function applyResolved(res, auto = false) {
+    if (frameDelegated) return;
     loadComments(res.comments || []);
     currentEpisode = res.episode || "";
     if (res.animeId) currentAnimeId = String(res.animeId);
