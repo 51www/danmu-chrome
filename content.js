@@ -2980,8 +2980,13 @@
       // 关闭时连同「正在匹配…」这类常驻提示、以及匹配中的面板一起收掉
       hideToast();
       if (wizardOpen) closeMatchCard(true);
+      // 总开关关闭即整块收起，「弹」悬浮球也不显示
+      hideBar();
     }
-    if (!overlay) return;
+    if (!overlay) {
+      if (danmuEnabled) mountBar();
+      return;
+    }
     if (!danmuEnabled) {
       overlay.style.display = "none";
       overlay.style.visibility = "hidden";
@@ -2990,6 +2995,7 @@
     }
     overlay.style.display = "";
     overlay.style.visibility = "visible";
+    mountBar();
     refreshPopover();
     const t = video ? video.currentTime || 0 : 0;
     lastTime = t;
@@ -3358,6 +3364,11 @@
 
   function mountBar() {
     if (!video) return;
+    // 弹幕总开关关闭时，连「弹」悬浮球一起收起
+    if (!danmuEnabled) {
+      hideBar();
+      return;
+    }
     if (!bar) createBar();
     if (!overlayHomeParent || !overlayHomeParent.isConnected) {
       overlayHomeParent = document.body || document.documentElement;
@@ -3371,6 +3382,16 @@
     positionBar();
     barShowLayer();
     showBar();
+  }
+
+  /* 关闭总开关时把悬浮球从画面上彻底移除（含 top layer） */
+  function hideBar() {
+    if (!bar) return;
+    clearTimeout(barHideTimer);
+    if (barOpen) toggleBarPanel(false);
+    bar.classList.remove("show");
+    bar.style.display = "none";
+    try { if (bar.matches(":popover-open")) bar.hidePopover(); } catch (e) {}
   }
 
   /* 悬浮球放进 top layer：裸 video 全屏时仍可见，且始终压在弹幕层之上 */
@@ -3414,6 +3435,11 @@
 
   function positionBar() {
     if (!bar || !video) return;
+    if (!danmuEnabled) {
+      bar.style.display = "none";
+      barLastXY = "";
+      return;
+    }
     const r = lastVideoRect || video.getBoundingClientRect();
     if (!r || !r.width || !r.height) {
       bar.style.display = "none";
@@ -3435,7 +3461,7 @@
   }
 
   function showBar(force = false) {
-    if (!bar || !video) return;
+    if (!bar || !video || !danmuEnabled) return;
     clearTimeout(barHideTimer);
     bar.classList.add("show");
     if (barOpen) return;
