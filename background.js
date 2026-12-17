@@ -236,10 +236,42 @@ async function api(path, options = {}) {
   return data;
 }
 
+/* 上游 /search/anime 是严格检索：关键词里混进站点名、画质、集数等噪声就直接 0 条。
+   这里按「由干净到宽松」生成候选词逐个试，命中即停。 */
+function animeSearchCandidates(keyword) {
+  const out = [];
+  const push = (v) => {
+    const s = String(v || "").replace(/\s+/g, " ").trim();
+    if (s && s.length <= 60 && !out.includes(s)) out.push(s);
+  };
+  const raw = String(keyword || "").trim();
+  if (!raw) return out;
+  push(cleanAnimeKeyword(raw));
+  const unquoted = raw.replace(/[《》「」『』“”"']/g, " ").replace(/\s+/g, " ").trim();
+  push(cleanAnimeKeyword(unquoted));
+  const noNoise = unquoted.replace(
+    /(在线观看|免费观看|高清版?|超清|蓝光|完整版|未删减版?|国语版?|粤语版?|中字版?|更新至第?\s*[\d一二三四五六七八九十百零〇两]+\s*[集话]|共\s*[\d一二三四五六七八九十百零〇两]+\s*[集话]|全\s*[\d一二三四五六七八九十百零〇两]+\s*[集话]|第\s*[\d一二三四五六七八九十百零〇两]+\s*[集话季])/g,
+    " "
+  );
+  push(cleanAnimeKeyword(noNoise));
+  // 形如「洛雪TV - 凡人修仙传」：按分隔符切开，名字长的更可能是剧名
+  noNoise
+    .split(/[-–—|｜/\\·]+/)
+    .map((p) => cleanAnimeKeyword(p))
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length)
+    .forEach(push);
+  push(raw);
+  return out.slice(0, 6);
+}
+
 async function searchAnime(keyword) {
-  if (!keyword) return [];
-  const data = await api(`/api/v2/search/anime?keyword=${encodeURIComponent(keyword)}`);
-  return extractItems(data);
+  for (const kw of animeSearchCandidates(keyword)) {
+    const data = await api(`/api/v2/search/anime?keyword=${encodeURIComponent(kw)}`);
+    const items = extractItems(data);
+    if (items.length) return items;
+  }
+  return [];
 }
 
 async function searchEpisodes(anime, filter = {}) {
@@ -343,6 +375,7 @@ async function resolveAutoDanmu(msg = {}, sender = {}) {
 
   const task = (async () => {
     let lastReason = "no-anime";
+    let lastKeyword = "";
     let tried = 0;
     for (const title of titles) {
       tried++;
@@ -350,12 +383,13 @@ async function resolveAutoDanmu(msg = {}, sender = {}) {
         const res = await resolveByTitle(title, msg.episodeHint);
         if (res.ok) return { ...res, title, tried };
         lastReason = res.reason;
+        lastKeyword = res.keyword || lastKeyword;
       } catch (err) {
         lastReason = "error";
         console.info("[danmu] 自动匹配候选失败", err && err.message ? err.message : String(err));
       }
     }
-    return { ok: false, reason: lastReason, tried };
+    return { ok: false, reason: lastReason, keyword: lastKeyword, tried };
   })();
 
   if (dedupeKey) {
@@ -372,43 +406,74 @@ async function resolveByTitle(title, episodeHint) {
   const searchTitle = parsed ? parsed.name : title;
   const hint = parsed && parsed.episode != null ? parsed.episode : episodeHint;
   const animes = await searchAnime(searchTitle);
-  if (!animes.length) return { ok: false, reason: "no-anime" };
-  const anime = animes[0];
-  const animeName = itemTitle(anime);
-  const episodes = await searchEpisodes(animeName, {
-    animeId: anime.animeId,
-    animeTitle: animeName
-  });
-  if (!episodes.length) return { ok: false, reason: "no-episode" };
+  if (!animes.length) return { ok: false, reason: "no-anime", keyword: searchTitle };
 
   const wanted = normalizeEpisodeHint(hint, searchTitle);
-  let episode = null;
-  let episodeFromHint = false;
-  if (wanted != null) {
-    episode = episodes.find(
+  const ordered = rankAnimeCandidates(animes, searchTitle, wanted);
+
+  // 第一轮：优先找「确实有这一集」的作品，避免同名不同版本（国产剧/国漫/解说版）选错
+  let spare = null;
+  let lastReason = "no-episode";
+  for (const anime of ordered) {
+    const animeName = itemTitle(anime);
+    const episodes = await searchEpisodes(animeName, { animeId: anime.animeId, animeTitle: animeName });
+    if (!episodes.length) continue;
+    if (!spare) spare = { anime, animeName, episodes };
+    if (wanted == null) break;
+    const hit = episodes.find(
       (e) => extractEpisodeNo(e.episodeTitle || e.title || e.name, true) === wanted
     );
-    if (!episode && wanted >= 1 && wanted <= episodes.length) {
-      episode = episodes[wanted - 1];
-    }
-    if (episode) {
-      episodeFromHint = true;
-      console.info("[danmu] 集数匹配", {
-        wanted,
-        episodeTitles: episodes.slice(0, 12).map((e) => e.episodeTitle || e.title || e.name || ""),
-        selected: episode.episodeTitle || episode.title || episode.name || ""
-      });
-    }
-  }
-  if (!episode) {
-    episode = episodes[0];
-    console.info("[danmu] 未确定集数，使用第一部剧集", episode.episodeTitle || episode.title || "");
+    if (!hit) continue;
+    const res = await buildResolved(hit, anime, animeName, wanted, true, episodes);
+    if (res.ok) return res;
+    lastReason = res.reason || lastReason;
   }
 
+  // 第二轮：没有作品能对上集数，退回首选作品的同序号剧集（不标成「按集命中」）
+  if (!spare) return { ok: false, reason: lastReason, keyword: searchTitle };
+  const base = spare;
+  let episode = null;
+  if (wanted != null && wanted >= 1 && wanted <= base.episodes.length) {
+    episode = base.episodes[wanted - 1];
+  }
+  if (!episode) episode = base.episodes[0];
+  console.info("[danmu] 未找到完全对应的集数，退回同序号剧集", {
+    wanted,
+    total: base.episodes.length,
+    selected: episode.episodeTitle || episode.title || episode.name || ""
+  });
+  return buildResolved(episode, base.anime, base.animeName, wanted, false, base.episodes);
+}
+
+// 同名不同版本（国产剧 / 国漫 / 解说版）打分排序：标题吻合优先，集数覆盖目标集优先
+function rankAnimeCandidates(animes, searchTitle, wanted) {
+  const key = cleanAnimeKeyword(searchTitle);
+  const score = (a) => {
+    const name = cleanAnimeKeyword(itemTitle(a));
+    let s = 0;
+    if (name === key) s += 100;
+    else if (name.includes(key) || key.includes(name)) s += 40;
+    if (/解说|预告|花絮|片段|混剪|剪辑/.test(name)) s -= 80;
+    const count = Number(a.episodeCount) || 0;
+    if (wanted != null && count) s += wanted <= count ? 20 : -30;
+    return s;
+  };
+  return animes.slice().sort((a, b) => score(b) - score(a)).slice(0, 3);
+}
+
+async function buildResolved(episode, anime, animeName, wanted, episodeFromHint, episodes) {
   const target = commentTarget(episode);
   if (!target.id && !target.url) return { ok: false, reason: "no-comment-target" };
   const comments = await getComments(target);
   const episodeLabel = episode.episodeTitle || episode.title || episode.name || "";
+  if (!comments.length) return { ok: false, reason: "no-comments", episode: episodeLabel };
+  if (episodeFromHint) {
+    console.info("[danmu] 集数匹配", {
+      wanted,
+      total: episodes.length,
+      selected: episodeLabel
+    });
+  }
   return {
     ok: true,
     comments,

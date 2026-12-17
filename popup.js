@@ -35,6 +35,22 @@ function parseStructuredKeyword(text) {
   return null;
 }
 
+const RESOLVE_REASON_TEXT = {
+  "no-anime": (kw) => (kw ? `弹幕库没搜到「${kw}」` : "弹幕库没搜到该作品"),
+  "no-episode": () => "该作品没有可用的剧集",
+  "no-comment-target": () => "该剧集没有弹幕地址",
+  "no-comments": () => "该集暂无弹幕",
+  "no-title": () => "没有可用的搜索词",
+  error: () => "请求弹幕库失败"
+};
+
+function describeResolveFailure(res) {
+  const reason = (res && res.reason) || "";
+  const fn = RESOLVE_REASON_TEXT[reason];
+  if (fn) return fn(res && res.keyword);
+  return reason || "未能按该集装填弹幕";
+}
+
 async function autoResolveAndLoad(parsed) {
   const loadingText = `已识别《${parsed.name}》第 ${parsed.episode} 集，正在装填…`;
   setMessage(loadingText, "loading");
@@ -50,7 +66,7 @@ async function autoResolveAndLoad(parsed) {
     videoKey: `popup::${parsed.name}::${parsed.episode}`
   });
   if (!res || !res.ok || !(res.comments || []).length) {
-    throw new Error((res && res.reason) || "未能按该集装填弹幕");
+    throw new Error(describeResolveFailure(res));
   }
   await sendToAllFrames({
     type: "CONTENT_LOAD_DANMU",
@@ -221,7 +237,7 @@ function formatWizardState(res) {
 }
 
 async function doSearch() {
-  const keyword = $("keyword").value.trim();
+  let keyword = $("keyword").value.trim();
   if (!keyword) {
     setMessage("请先输入搜索关键字", "error");
     setFlowStage("idle", "等待输入关键词");
@@ -231,11 +247,14 @@ async function doSearch() {
   if (parsed) {
     try {
       await autoResolveAndLoad(parsed);
+      return;
     } catch (e) {
       setMessage(`按第 ${parsed.episode} 集装填失败：${e.message || e}`, "error");
-      setFlowStage("idle", "按该集装填失败，可重试或手动选择");
+      setFlowStage("idle", "按该集装填失败，下面列出作品可手动选");
+      // 装填失败不要停在错误态：退回手动流程，直接用作品名搜出列表让用户选
+      keyword = parsed.name;
+      $("keyword").value = keyword;
     }
-    return;
   }
   setMessage("正在搜索作品…", "loading");
   setFlowStage("collect", "正在搜索作品…");

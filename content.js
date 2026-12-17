@@ -1139,6 +1139,8 @@
   }
 
   function showToast(text, options = {}) {
+    // 总开关关闭时不再弹任何提示，避免异步流程把提示又挂回桌面
+    if (!danmuEnabled) return;
     if (!toast) {
       toast = document.createElement("div");
       toast.id = TOAST_ID;
@@ -1840,6 +1842,7 @@
   function handleSourceChanged() {
     // 视频位于 iframe 内时，由 iframe 内的内容脚本负责换集装填，避免重复提示
     if (!video || (video.ownerDocument && video.ownerDocument !== document)) return;
+    if (!danmuEnabled) return; // 关闭状态不做任何装填/续取
     const autoEnabled = !!(rule && rule.autoLoad);
     if (location.pathname !== lastLoadedPath) {
       // SPA 内跳转了页面：规则要重新判定；标题与已匹配作品不符时说明换了片
@@ -1895,6 +1898,7 @@
     notifyWizardState();
 
     const knownAnime = matchedKeyword || lastResolvedAnime || "";
+    if (!danmuEnabled) return; // 关闭状态只清空旧集数据，不拉新集弹幕
     if (autoEnabled || knownAnime) {
       showToast("检测到剧集切换，正在获取新弹幕…", { persistent: true, stage: "collect" });
       scheduleEpisodeReload(prevEpisodeNo, 0);
@@ -1926,6 +1930,7 @@
     const delay = attempt ? 600 : 500;
     episodeReloadTimer = setTimeout(async () => {
       if (!video || !video.isConnected) return;
+      if (!danmuEnabled) return; // 关闭状态不再续取新集弹幕
       // 等页面把新一集的 DOM 标识渲染完成再装填，避免拉回上一集的弹幕
       const ep = detectActiveEpisode();
       const stale = prevEpisodeNo != null && ep != null && ep === prevEpisodeNo;
@@ -2104,6 +2109,8 @@
   }
 
   async function tryAutoLoad(retry = 0, hint = null) {
+    // 总开关关闭时不发起任何自动装填（含网络请求），重新开启时由 applyEnabled 补一次
+    if (!danmuEnabled) return;
     if (autoLoading) {
       // 上一次自动装填还在进行中（常见于刚换集），稍后补一次，避免新集被漏掉
       if (!autoLoadQueued) {
@@ -2968,9 +2975,14 @@
   /* 弹幕总开关：关闭即清屏并停止生成，开启从当前位置继续，不补播关闭期间的弹幕 */
   function applyEnabled(on) {
     danmuEnabled = on !== false;
-    if (!overlay) return;
     if (!danmuEnabled) {
       clearActive();
+      // 关闭时连同「正在匹配…」这类常驻提示、以及匹配中的面板一起收掉
+      hideToast();
+      if (wizardOpen) closeMatchCard(true);
+    }
+    if (!overlay) return;
+    if (!danmuEnabled) {
       overlay.style.display = "none";
       overlay.style.visibility = "hidden";
       try { if (overlay.matches(":popover-open")) overlay.hidePopover(); } catch (e) {}
@@ -2985,6 +2997,8 @@
     laneCursor = 0;
     topLaneCursor = 0;
     bottomLaneCursor = 0;
+    // 关闭期间没装填过弹幕的，重新开启时补一次自动装填
+    if (!comments.length) tryAutoLoad();
     kick();
   }
 
